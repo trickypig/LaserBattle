@@ -400,6 +400,20 @@ def stage(team, ring_mats, lights, world_rgb, cam_loc, cam_target, lens_mm=44,
                 space.shading.color_type='MATERIAL'
 
 
+def night_relay_stage(name, camera, target, lens_mm, radius):
+    """Night Relay's native stage, independent of the unit's current paint and lights."""
+    palette = PALETTES["night_relay"]
+    pads = [material("Pad / " + palette[slot][0], palette[slot][1], .1, .25, 3.4)
+            for slot in ("signal_b", "signal_a")]
+    stage(name, pads, [
+        ("Long softbox", (-4,-5,8), target, (.72,.85,1), 780, 5),
+        ("Dorsal key", (3,2,8), target, (.82,.86,1), 960, 5),
+        ("Cyan strip", (-4,0,3), target, (.015,.57,1), 520, 3),
+        ("Rose strip", (3,4,4), target, (1,.013,.22), 640, 3),
+        ("Optics fill", (2,-6,3), target, (.64,.78,1), 260, 3),
+    ], STAGES["night_relay"]["world"], camera, target, lens_mm, ring_radius=radius)
+
+
 def cli(default_blend=None, default_png=None):
     """Headless: blender -b -P script.py -- [--team T] [--hacked-by T] [--stage S|neutral]
                  [--blend out.blend] [--render out.png] [--samples N] [--percent P]"""

@@ -48,6 +48,8 @@ Sleek, dark infiltration machines built to look like insects.
 |---|---|---|
 | Stalker | Six-legged walker | `Models/stalker/` (+ walk cycle) |
 | Dragonfly | Hovering flier with foil wings and a compound optic | `Models/dragonfly/` (+ hover cycle) |
+| Centipede | Low crawler with thirteen pairs of walking legs and front sensor whiskers | `Models/centipede/` |
+| Mantis | Upright scout with compound eyes, folded wing cases and hinged capture arms | `Models/mantis/` |
 
 ### Feral Circuit
 Aggressive predator frames built to look like dinosaurs and reptiles.
@@ -134,7 +136,7 @@ Models/
     <Droid> - <Cycle>.*   animation blend / video, where there is one
 ```
 
-Droids: `stalker`, `dragonfly`, `viper`, `raptor`, `trihorn`, `enforcer`, `bastion`, `reaper`,
+Droids: `stalker`, `dragonfly`, `centipede`, `mantis`, `viper`, `raptor`, `trihorn`, `enforcer`, `bastion`, `reaper`,
 `cyclops`. Each script carries a default palette, its home team's, used when `--team`
 isn't given. Change it when a droid changes teams, and update the tables above.
 
@@ -186,5 +188,4 @@ isn't given. Change it when a droid changes teams, and update the tables above.
   - **Bastion** (Redline) has a three-pronged crusher claw hand. This could stay as a
     mechanical gripper or become a hydraulic hand.
   - **Cyclops** (Redline) has a single horn.
-- Team sizes are uneven: Night Relay has two units (Stalker, Dragonfly), Feral Circuit
-  three (Raptor, Viper, Trihorn) and Redline Legion four.
+- Night Relay and Redline Legion each have four units. Feral Circuit has three (Raptor, Viper and Trihorn).

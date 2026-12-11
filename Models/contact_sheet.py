@@ -32,6 +32,8 @@ TEAM_NAME = {k: n for k, n, _ in TEAMS}
 MODELS = [
     ("Stalker",   "stalker/stalker.py",               "night_relay"),
     ("Dragonfly", "dragonfly/dragonfly.py",           "night_relay"),
+    ("Centipede", "centipede/centipede.py",           "night_relay"),
+    ("Mantis",    "mantis/mantis.py",                 "night_relay"),
     ("Viper",     "viper/viper.py",                   "feral"),
     ("Raptor",    "raptor/raptor.py",                 "feral"),
     ("Trihorn",   "trihorn/trihorn.py",               "feral"),
