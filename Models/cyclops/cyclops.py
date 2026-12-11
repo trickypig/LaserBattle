@@ -2,8 +2,8 @@
 
 Same Legion palette as the Enforcer: chrome endoskeleton, gunmetal armour,
 arc-white running lights, redline optics. A hunched giant on short, heavy legs:
-the head is little more than one great reactor eye under an angry brow, sunk
-between a raised armour hump and massive pauldrons. Long arms: a knuckled siege
+an oversized head, little more than one great reactor eye under an angry brow,
+thrust forward from under a raised armour hump between compact pauldrons. Long arms: a knuckled siege
 fist and a forge maul with white-hot striking faces (the cyclops as smith).
   blender -b -P cyclops.py -- --blend out.blend --render out.png
 """
@@ -97,43 +97,60 @@ def hull():
         shaft("Stack glow", b-(b-a).normalized()*.02, b+(b-a).normalized()*.01, .09, core, 32, .002)
 
 
+HEAD_K = 1.45                      # head scale: a big head is the Cyclops' signature
+NECK   = Vector((0,-.42,3.3))      # head scales about this point, where it meets the hull
+
+
+def hp(v):
+    """Head point: place a head-space coordinate after scaling about the neck."""
+    return NECK+(Vector(v)-NECK)*HEAD_K
+
+
 def head():
-    C = Vector((0,-.66,3.58))
-    shell("Skull", C, [(-.36,.34,.3,0),(-.14,.46,.38,-.02),(.16,.45,.36,-.02),(.34,.3,.26,0)], gun, .03)
+    k = HEAD_K
+    shaft("Neck", (0,-.2,3.2), hp((0,-.5,3.42)), .24*k, steel, 32, .01)
+    C = hp((0,-.66,3.58))
+    shell("Skull", C, [(z*k,w*k,d*k,o*k) for z,w,d,o in
+                       [(-.36,.34,.3,0),(-.14,.46,.38,-.02),(.16,.45,.36,-.02),(.34,.3,.26,0)]], gun, .03*k)
     # The one eye: a deep socket and a big telescoping reactor optic.
-    E = Vector((0,-1.03,3.6))
-    shaft("Eye socket", E+Vector((0,.14,0)), E, .4, steel, 48, .01)
-    shaft("Socket ring", E+Vector((0,-.004,0)), E+Vector((0,-.02,0)), .39, chrome, 48, .004)
-    lens("Cyclops eye", E+Vector((0,-.02,0)), FRONT, .33, EYE)
+    E = hp((0,-1.03,3.6))
+    shaft("Eye socket", E+Vector((0,.14*k,0)), E, .4*k, steel, 48, .01)
+    shaft("Socket ring", E+Vector((0,-.004*k,0)), E+Vector((0,-.02*k,0)), .39*k, chrome, 48, .004)
+    lens("Cyclops eye", E+Vector((0,-.02*k,0)), FRONT, .33*k, EYE)
     for i in range(8):
         a = math.radians(22.5+45*i)
         d = Vector((math.cos(a),0,math.sin(a)))
-        inlay("Aperture mark", [E+Vector((0,-.025,0))+d*.35, E+Vector((0,-.025,0))+d*.385], .01, red)
+        o = E+Vector((0,-.025*k,0))
+        inlay("Aperture mark", [o+d*.35*k, o+d*.385*k], .01*k, red)
     # Angry V brow.
     for s in (-1,1):
-        segment("Brow ridge", (0,-1.1,3.95), (s*.54,-.98,4.08), [(0,.16,.08),(.5,.17,.09),(1,.11,.05)],
-                chrome, red, face=(0,0,1), stripes=(0,), stripe_radius=.01)
+        segment("Brow ridge", hp((0,-1.1,3.95)), hp((s*.54,-.98,4.08)),
+                [(t,w*k,h*k) for t,w,h in [(0,.16,.08),(.5,.17,.09),(1,.11,.05)]],
+                chrome, red, face=(0,0,1), stripes=(0,), stripe_radius=.01*k)
     # Jaw grille.
-    segment("Jaw", (-.3,-.92,3.18), (.3,-.92,3.18), [(0,.11,.06),(.15,.15,.09),(.85,.15,.09),(1,.11,.06)], gun)
+    segment("Jaw", hp((-.3,-.92,3.18)), hp((.3,-.92,3.18)),
+            [(t,w*k,h*k) for t,w,h in [(0,.11,.06),(.15,.15,.09),(.85,.15,.09),(1,.11,.06)]], gun)
     for x in (-.15,-.075,0,.075,.15):
-        inlay("Grille slot", [(x,-1.075,3.13),(x,-1.075,3.23)], .009, white)
+        inlay("Grille slot", [hp((x,-1.075,3.13)), hp((x,-1.075,3.23))], .009*k, white)
     for s in (-1,1):
-        hinge("Audio pickup", (s*.46,-.64,3.6), (1,0,0), .1, HM)
+        hinge("Audio pickup", hp((s*.46,-.64,3.6)), (1,0,0), .1*k, HM)
     # Single horn sweeping back.
-    segment("Horn", (0,-.7,3.9), (0,-.36,4.58), [(0,.09,.09),(.3,.08,.085),(.8,.05,.05),(1,.012,.012)],
-            chrome, red, side=(1,0,0), face=(0,-1,.6), stripes=(0,), stripe_radius=.01)
+    segment("Horn", hp((0,-.7,3.9)), hp((0,-.36,4.58)),
+            [(t,w*k,h*k) for t,w,h in [(0,.09,.09),(.3,.08,.085),(.8,.05,.05),(1,.012,.012)]],
+            chrome, red, side=(1,0,0), face=(0,-1,.6), stripes=(0,), stripe_radius=.01*k)
 
 
 def shoulder(s):
+    """Compact caps: kept small so the head, not the shoulders, owns the silhouette."""
     lab = ("Port " if s < 0 else "Starboard ")
-    hinge(lab+"shoulder", (s*1.02,-.05,3.36), (1,0,0), .26, HM)
-    segment(lab+"pauldron", (s*.82,-.05,3.76), (s*1.6,-.05,3.62), [(0,.42,.28),(.2,.52,.34),(.85,.5,.32),(1,.4,.24)],
+    hinge(lab+"shoulder", (s*1.12,-.05,3.34), (1,0,0), .2, HM)
+    segment(lab+"pauldron", (s*.98,-.05,3.6), (s*1.44,-.05,3.5), [(0,.26,.18),(.2,.31,.21),(.85,.3,.2),(1,.24,.15)],
             chrome, white, stripes=(-1,1))
-    segment(lab+"pauldron lip", (s*1.58,-.48,3.46), (s*1.58,.48,3.46), [(0,.04,.06),(.5,.07,.1),(1,.04,.06)],
-            gun, red, side=(0,0,1), face=(s,0,0), stripes=(0,), stripe_radius=.014)
-    for j in range(3):
-        x = s*(1.0+.2*j)
-        segment(lab+"pauldron stud", (x,-.4,4.0-.03*j), (x,-.4,4.1-.03*j), [(0,.05,.05),(1,.02,.02)], gun)
+    segment(lab+"pauldron lip", (s*1.43,-.3,3.38), (s*1.43,.3,3.38), [(0,.03,.04),(.5,.05,.07),(1,.03,.04)],
+            gun, red, side=(0,0,1), face=(s,0,0), stripes=(0,), stripe_radius=.012)
+    for j in range(2):
+        x = s*(1.1+.18*j)
+        segment(lab+"pauldron stud", (x,-.25,3.76-.03*j), (x,-.25,3.84-.03*j), [(0,.04,.04),(1,.016,.016)], gun)
 
 
 def arm_common(s, E):
