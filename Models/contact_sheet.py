@@ -34,6 +34,7 @@ MODELS = [
     ("Dragonfly", "dragonfly/dragonfly.py",           "night_relay"),
     ("Viper",     "viper/viper.py",                   "feral"),
     ("Raptor",    "raptor/raptor.py",                 "feral"),
+    ("Trihorn",   "trihorn/trihorn.py",               "feral"),
     ("Enforcer",  "enforcer/enforcer.py",             "redline"),
     ("Bastion",   "bastion/bastion.py",               "redline"),
     ("Reaper",    "reaper/reaper.py",                 "redline"),

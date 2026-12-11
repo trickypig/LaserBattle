@@ -63,6 +63,7 @@ Aggressive predator frames built to look like dinosaurs and reptiles.
 |---|---|---|
 | Raptor | Two-legged hunter with dorsal spines and a tail | `Models/raptor/` |
 | Viper | Snake-like machine, raised cobra posture. Moved here from Night Relay | `Models/viper/` (+ slither cycle) |
+| Trihorn | Four-legged heavy line-breaker, triceratops-inspired: plate-fan shield frill with sensor ports, twin brow lances with furnace emitters, nose horn, bronze cutting beak | `Models/trihorn/` |
 
 ### Redline Legion
 Disciplined military war machines: humanoids, droids and mecha.
@@ -133,7 +134,7 @@ Models/
     <Droid> - <Cycle>.*   animation blend / video, where there is one
 ```
 
-Droids: `stalker`, `dragonfly`, `viper`, `raptor`, `enforcer`, `bastion`, `reaper`,
+Droids: `stalker`, `dragonfly`, `viper`, `raptor`, `trihorn`, `enforcer`, `bastion`, `reaper`,
 `cyclops`. Each script carries a default palette, its home team's, used when `--team`
 isn't given. Change it when a droid changes teams, and update the tables above.
 
@@ -186,4 +187,4 @@ isn't given. Change it when a droid changes teams, and update the tables above.
     mechanical gripper or become a hydraulic hand.
   - **Cyclops** (Redline) has a single horn.
 - Team sizes are uneven: Night Relay has two units (Stalker, Dragonfly), Feral Circuit
-  two (Raptor, Viper) and Redline Legion four.
+  three (Raptor, Viper, Trihorn) and Redline Legion four.
