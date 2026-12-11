@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# Blender autosave backups
+*.blend1
+*.blend2
+
+# Regenerable render output
+Models/contact_sheets/cells/
+Models/viper/Viper Slither/

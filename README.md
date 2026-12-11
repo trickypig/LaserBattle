@@ -1,0 +1,189 @@
+# LaserBattle
+
+A web-based laser-combat game between teams of robots. Each team is a faction with its
+own colours and its own silhouettes, but all teams belong to one shared world.
+
+This repository currently holds the **robot model and concept-art pipeline**. Every
+model is built procedurally by a Python script run in Blender 5, so any model can be
+rebuilt, restyled or re-rendered from source.
+
+## Art direction
+
+- **Every unit is definitely a robot.** Units read as machines: plated armour,
+  actuators, pistons, running lights and optics. Where a team borrows from animals,
+  the result should look like a robot built to resemble that animal, never like an
+  organic body part. For example, a claw is a machined, hinged blade, not a
+  curved natural talon.
+- **Each team has a theme that decides which animal-like parts it may use:**
+
+  | Team | Theme | Animal-like parts |
+  |---|---|---|
+  | Night Relay | Insect-inspired | Encouraged: claws, mandibles, insect-like wings, compound eyes, segmented bodies, extra legs |
+  | Feral Circuit | Dinosaur / reptile | Encouraged: jaws and teeth, tails, spines, scaled plating, reptile claws, crests |
+  | Redline Legion | Humanoid / droid / mecha | **Avoid.** No claws, talons, fangs, mandibles, tails or creature wings. Use hands, tools, weapons, armour and machinery instead |
+- **One construction language.** All models use the same building blocks:
+  - armour sections with chamfered eight-sided profiles
+  - glowing light strips set flush into the armour
+  - turned hinge joints with a glowing ring
+  - lenses made of concentric rings
+- **One stage.** Each concept render sits on a smoked-mirror floor with a landing-pad
+  ring in team colours, a coloured lighting rig and a glow effect added after
+  rendering.
+- **Team identity comes from palette and silhouette.** The construction language
+  stays the same across teams.
+
+## Teams
+
+### Night Relay
+Sleek, dark infiltration machines built to look like insects.
+
+| | |
+|---|---|
+| Theme | Insect-inspired robots |
+| Palette | Dark gunmetal ("obsidian"), petrol-blue ceramic, blue titanium |
+| Lights | Ion cyan, ultraviolet rose, infrared aperture red |
+| Feel | Stealthy, precise, nocturnal |
+
+| Unit | Role / form | Files |
+|---|---|---|
+| Stalker | Six-legged walker | `Models/stalker/` (+ walk cycle) |
+| Dragonfly | Hovering flier with foil wings and a compound optic | `Models/dragonfly/` (+ hover cycle) |
+
+### Feral Circuit
+Aggressive predator frames built to look like dinosaurs and reptiles.
+
+| | |
+|---|---|
+| Theme | Dinosaur / reptile robots |
+| Palette | Jungle-green armour, olive ceramic, oxidised bronze |
+| Lights | Bioluminescent green veins, ember-orange optics and furnace |
+| Feel | Feral, hunting, hot-running |
+
+| Unit | Role / form | Files |
+|---|---|---|
+| Raptor | Two-legged hunter with dorsal spines and a tail | `Models/raptor/` |
+| Viper | Snake-like machine, raised cobra posture. Moved here from Night Relay | `Models/viper/` (+ slither cycle) |
+
+### Redline Legion
+Disciplined military war machines: humanoids, droids and mecha.
+
+| | |
+|---|---|
+| Theme | Humanoid / droid / mecha. No animal-like parts |
+| Palette | Mirror-chrome endoskeleton, brushed steel, gunmetal armour |
+| Lights | Arc white running lights, redline red, reactor-orange optics |
+| Feel | Disciplined, heavily armed, military |
+
+| Unit | Role / form | Files |
+|---|---|---|
+| Enforcer | Humanoid assault frame: rotary cannon arm and taloned off-hand | `Models/enforcer/` (+ head close-up) |
+| Bastion | Heavy siege mecha: cockpit canopy, shoulder missile racks, shield-and-claw arm, twin heavy cannon | `Models/bastion/` |
+| Reaper | Lean sniper/skirmisher: backward-bending legs on flat metal feet, sensor head, scythe forearm, long rail rifle | `Models/reaper/` |
+| Cyclops | Hunched one-eyed brute: giant reactor eye under a V brow, single horn, armour hump, knuckled siege fist, forge maul | `Models/cyclops/` |
+
+## Team colours and hacking
+
+During a battle a droid can be hacked and turned to the other side. A hacked droid
+keeps its armour but lights up in its new team's colours. So that every model can be
+shown in every team's colours:
+
+- **Models ask for colour slots, never for colours.** Each team's palette, defined in
+  `PALETTES` in `Models/droid_kit.py`, fills seven slots:
+
+  | Slot | Job | Night Relay | Feral Circuit | Redline Legion |
+  |---|---|---|---|---|
+  | `armour` | Main dark body | Obsidian / satin | Jungle armour | Gunmetal armour |
+  | `panel` | Secondary plating | Petrol ceramic | Olive ceramic | Mirror chrome |
+  | `metal` | Rams, hinges, trim | Blue titanium | Oxidised bronze | Brushed steel |
+  | `gasket` | Seals, recesses | Carbon gasketing | Carbon gasketing | Carbon gasketing |
+  | `signal_a` | Dominant running light | Ion cyan | Biolume green | Redline red |
+  | `signal_b` | Accent running light | Ultraviolet rose | Ember orange | Arc white |
+  | `optic` | Eyes, reactor cores, muzzles | Infrared aperture | Furnace core | Reactor aperture |
+
+  Each palette also lists three wing-foil tints for see-through membranes.
+- **Material names are `slot | display name`**, for example `signal_a | Ion cyan`, and each
+  material is tagged with its slot. The game can find every `signal_a` on a droid and
+  recolour it.
+- **Glow lives on its own materials.** Light strips, lenses and hinge rings are
+  separate parts. Never mix glow into armour or paint it into a texture.
+- **Use the glow slots consistently.** `signal_a` goes on the large light areas,
+  `signal_b` on accents, `optic` on hot spots, so a hacked droid looks right in any
+  team's colours.
+- **Darker variants** such as the Bastion's canopy glass or the Dragonfly's compound
+  eye come from `derived()`. They follow their parent slot, so a hack recolours them too.
+- **Team markings** such as logos or crests should be separate parts on slot
+  materials, never built into the shape.
+
+## Project layout
+
+Teams are tracked here in the README, not in file names, because droids can change
+teams (the Viper already has) and every droid can be shown in every palette.
+
+```
+Models/
+  droid_kit.py          shared kit: team palettes, --team/--hacked-by/--stage options,
+                        stage, geometry helpers
+  contact_sheet.py      renders every droid in every palette into contact sheets
+  contact_sheets/       the sheets (individual renders in cells/ are not committed)
+  tools/encode_frames.py  PNG sequence -> MP4, using Blender's own FFmpeg
+  <droid>/              one folder per droid:
+    <droid>.py            build script (the source of truth)
+    <Droid>.blend         saved build
+    <Droid>.png           hero render in its home palette
+    <Droid> - <Cycle>.*   animation blend / video, where there is one
+```
+
+Droids: `stalker`, `dragonfly`, `viper`, `raptor`, `enforcer`, `bastion`, `reaper`,
+`cyclops`. Each script carries a default palette, its home team's, used when `--team`
+isn't given. Change it when a droid changes teams, and update the tables above.
+
+## Pipeline
+
+- `Models/droid_kit.py` holds the shared building blocks, materials helper, stage
+  setup and command-line handling. The Stalker, Viper and Dragonfly scripts keep
+  their own geometry helpers but take palettes and options from the kit. The
+  Dragonfly also reuses the Stalker's helpers from `stalker/stalker.py`.
+- Each script builds its droid facing front (-Y), turns it into a hero pose, then
+  sets up the stage.
+- Render a droid, or save its `.blend` file, without opening Blender:
+
+  ```
+  "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b -P Models/reaper/reaper.py -- --blend Models/reaper/Reaper.blend --render Models/reaper/Reaper.png [--samples 12]
+  ```
+
+  Use `--samples 12` for quick previews. Final renders use the default of 48.
+- Every build script (including the Viper slither) takes the
+  same team options:
+
+  | Option | Effect |
+  |---|---|
+  | `--team T` | Full re-skin in team T's palette (`night_relay`, `feral`, `redline`) |
+  | `--hacked-by T` | Keeps the droid's own armour; all glowing parts switch to team T's colours. This is how a hacked droid looks in the game |
+  | `--stage S` | Stage colours: a team, or `neutral`. Defaults to the glow team |
+  | `--percent P` | Render size as a percentage |
+
+  The Dragonfly only overwrites its own `.blend` and `.png` on a plain build with
+  no options.
+- `python Models/contact_sheet.py` renders every droid in every palette and saves
+  two sheets to `Models/contact_sheets/`: **Full Palettes** and **Hacked**. Individual
+  renders are cached in `cells/`; pass `--fresh` to redo them.
+- Animated units (Stalker walk, Viper slither, Dragonfly hover) have separate
+  scripts or blends that add a rig and a looping in-place cycle.
+  `Models/tools/encode_frames.py` turns a folder of rendered frames into an MP4.
+
+## Open questions
+
+- Gameplay rules, team sizes and unit stats are not defined in this repo yet.
+- Some existing units don't fully match their team theme yet:
+  - **Viper** moved from Night Relay to Feral Circuit, since a snake is reptilian.
+    Its build now defaults to the Feral palette. The earlier Night Relay stills are
+    kept as `Viper - Night Relay palette.*`. The slither blend and video are still the
+    Night Relay-coloured originals; re-render them with `viper_slither.py` to get
+    Feral colours.
+  - **Enforcer** (Redline) has toe claws, taloned fingers, fangs, a lit maw and
+    horn-like vents.
+  - **Bastion** (Redline) has a three-pronged crusher claw hand. This could stay as a
+    mechanical gripper or become a hydraulic hand.
+  - **Cyclops** (Redline) has a single horn.
+- Team sizes are uneven: Night Relay has two units (Stalker, Dragonfly), Feral Circuit
+  two (Raptor, Viper) and Redline Legion four.
