@@ -7,11 +7,20 @@ own colours and its own silhouettes, but all teams belong to one shared world.
 
 Choose Night Relay, Feral Circuit or Redline Legion, then select either of the
 other teams as your AI opponent. Each side fields two of each of its four
-robots. All teams share the same light and heavy stats for balanced matchups.
+robots. Each model has its own armor, damage, range, speed and attack timing.
+Teams start with 1,144 armor each, distributed differently across their rosters.
+
+- Night Relay pairs the fast Dragonfly and quick-striking Mantis with a durable
+  Centipede and a long-range Stalker.
+- Feral Circuit sends Trihorn and Raptor into close range while Stegosaur
+  and Viper can attack from farther back.
+- Redline Legion combines Bastion's armor and Reaper's reach with Enforcer's
+  rapid fire and Cyclops's slow, heavy hits.
 
 Click a team card to inspect its four robots and compare their combat stats.
 **Cycle** plays idle, movement and attack in sequence. Choose **Idle**, **Move**
-or **Attack** to loop just that animation. Drag a robot or use the arrow keys
+or **Attack** to loop just that animation. **Attack** plays at combat speed.
+Drag a robot or use the arrow keys
 while it has focus to rotate it. Double-click or press Home to reset its angle.
 
 Use Node.js 22.12+ and a WebGL 2 browser. Run `npm ci` and `npm run dev`, then open
@@ -39,8 +48,9 @@ between its centre and its target's centre. A hovered or focused enemy shows
 Focus route robots around cover. Hold keeps them in place. Rally points on a
 barrier snap to open ground. Hacking works through barriers.
 
-Robots wind up before each attack (0.35 seconds for light units and 0.5 seconds
-for heavies). Laser fire and damage land on the animation's strike frame. If
+Windup is the time from starting an attack to hitting the target. Attack interval
+is the time between hits under sustained fire. Laser fire and damage land on
+the animation's strike frame. If
 the target moves behind cover, leaves range or becomes friendly during the
 windup, the robot cancels the attack. Each attack deals damage once, including
 clips with multiple swings or bursts.

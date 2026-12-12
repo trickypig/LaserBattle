@@ -400,6 +400,21 @@
   color: var(--chosen);
   padding: 3px 0 9px;
 }
+.signature span {
+  color: #c6d4eb;
+  white-space: nowrap;
+}
+.signature span::before {
+  content: '· ';
+}
+@media (max-width: 940px) {
+  .signature strong {
+    display: block;
+  }
+  .signature span::before {
+    content: none;
+  }
+}
 #lineup dl {
   margin: 0 6%;
   padding: 9px 0 12px;

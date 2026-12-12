@@ -7,6 +7,7 @@ const statRows = [
   ['Damage', 'damage', ''],
   ['Range', 'reach', ''],
   ['Speed', 'speed', '/s'],
+  ['Windup', 'windup', ' s'],
   ['Attack interval', 'interval', ' s'],
 ]
 
@@ -16,7 +17,7 @@ function unitCard(unit) {
   card.innerHTML = `
     <h4>${name}<span>${unit.heavy ? 'Heavy' : 'Light'}</span></h4>
     <div class="turntable" tabindex="0" role="slider" aria-label="Rotate ${name}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></div>
-    <div class="signature">Attack · ${actions[unit.type]}</div>
+    <div class="signature"><strong>${unit.role}</strong> <span>${actions[unit.type]}</span></div>
     <dl>${statRows.map(([label, key, suffix]) => `<div><dt>${label}</dt><dd>${unit[key]}${suffix}</dd></div>`).join('')}</dl>`
   return card
 }

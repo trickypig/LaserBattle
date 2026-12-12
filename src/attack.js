@@ -1,4 +1,4 @@
-// The two weight classes share gameplay timing across factions. Retiming each
+// Each robot has its own cadence. Retiming each
 // side of the contact frame separately keeps the authored impact pose intact.
 const fadeTime = 0.13
 

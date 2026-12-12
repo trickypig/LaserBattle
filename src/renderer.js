@@ -138,7 +138,7 @@ export function robot(
     update(u, dt, t, previewPhase) {
       if (previewPhase !== undefined) phase = previewPhase
       else if (u.type === 'dragonfly') phase += dt / 3
-      else if (u.moving) phase += dt * (u.heavy ? 0.96 : 1.4)
+      else if (u.moving) phase += dt * u.stridesPerSecond
       const f = (phase % 1) * frames,
         frame = Math.floor(f)
       material.uniforms.rows.value.set(frame, (frame + 1) % frames, f % 1)

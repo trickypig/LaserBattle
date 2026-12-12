@@ -15,17 +15,25 @@ export const actions = {
   reaper: 'Scythe sweep',
 }
 
-// Play each clip in place. Both weight classes reach the strike together.
+// Cycle synchronizes the poses for comparison. Attack loops at battle speed.
 export function previewPose(unit, mode, seconds) {
+  if (mode === 'attack') {
+    const age = seconds % unit.interval
+    const attack = age < unit.windup + unit.recovery ? { age } : null
+    return { motion: 'attack', phase: unit.type === 'dragonfly' ? seconds / 3 : 0, attack }
+  }
   let time = seconds % 7
   if (mode === 'idle') time = 0
   if (mode === 'move') time = 2 + (seconds % 3)
-  if (mode === 'attack') time = 5 + (seconds % 2)
   const motion = time < 2 ? 'idle' : time < 5 ? 'move' : 'attack'
   const movingTime = Math.min(3, Math.max(0, time - 2))
   // Dragonfly hovers even when stationary. Speed up its wings during movement.
   const phase =
-    unit.type === 'dragonfly' ? seconds / 3 + movingTime / 3 : (movingTime * (unit.heavy ? 2 : 3)) / 3
+    unit.type === 'dragonfly'
+      ? seconds / 3 + movingTime / 3
+      : mode === 'move'
+        ? seconds * unit.stridesPerSecond
+        : (movingTime * (unit.heavy ? 2 : 3)) / 3
   let attack = null
   if (motion === 'attack') {
     const t = time - 5

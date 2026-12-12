@@ -47,7 +47,7 @@ for (const type of types) {
     const target = {}
     u.reload = 0
     let hits = 0
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < Math.round(u.interval * 60); i++) {
       const hit = updateAttack(u, target, 1 / 60)
       const pose = attackPose(u, { attackFrames, strike })
       if (hit) {

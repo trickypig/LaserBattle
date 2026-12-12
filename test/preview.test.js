@@ -19,6 +19,19 @@ test('the automatic preview cycles and each manual clip loops independently', ()
   assert.equal(previewPose(unit, 'move', 0.25).attack, null)
 })
 
+test('manual attack previews repeat on the combat clock', () => {
+  for (const faction of Object.values(factions)) {
+    faction.roster.forEach((type, slot) => {
+      const unit = unitProfile(faction, slot)
+      for (const start of [0, unit.interval, 2 * unit.interval]) {
+        const pose = previewPose(unit, 'attack', start + unit.windup)
+        assert.ok(Math.abs(pose.attack.age - unit.windup) < 1e-8, type)
+        assert.equal(previewPose(unit, 'attack', start + unit.interval - 0.05).attack, null)
+      }
+    })
+  }
+})
+
 // Project the real vertices independently of the bounding boxes used to fit the camera.
 function checkFit(mesh, yaw, aspect) {
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80)

@@ -7,6 +7,46 @@ function play(g, seconds, event) {
   for (let i = 0; i < seconds * 60 && g.winner === null; i++) tick(g, 1 / 60, event)
 }
 
+test('units have distinct combat profiles and teams start with equal armor', () => {
+  const profiles = new Set()
+  for (const name of Object.keys(factions)) {
+    const army = battle(name).units.filter((u) => !u.home)
+    assert.equal(
+      army.reduce((total, u) => total + u.hp, 0),
+      1144,
+    )
+    for (const u of army) {
+      const stats = [u.max, u.damage, u.reach, u.speed, u.interval, u.windup]
+      assert.ok(u.role && stats.every((value) => value > 0) && u.recovery > 0, u.type)
+      profiles.add(stats.join(','))
+    }
+  }
+  assert.equal(profiles.size, types.length)
+})
+
+test('each model deals its listed damage at its own windup and interval', () => {
+  for (const name of Object.keys(factions)) {
+    for (const type of factions[name].roster) {
+      const game = battle(name)
+      const attacker = game.units.find((u) => u.type === type)
+      const target = game.units[8]
+      game.units = [attacker, target]
+      Object.assign(attacker, { x: -2, z: 0, angle: -Math.PI / 2, reload: 0 })
+      Object.assign(target, { x: 2, z: 0, speed: 0, reload: Infinity })
+      const hits = []
+      play(game, attacker.windup + 2 * attacker.interval + 0.1, (event, unit) => {
+        if (event === 'beam' && unit === attacker) hits.push(Math.round(game.time * 60))
+      })
+      // The first simulation tick locks on and starts the windup.
+      const expected = [0, 1, 2].map(
+        (i) => 1 + Math.round((attacker.windup + i * attacker.interval) * 60),
+      )
+      assert.deepEqual(hits, expected, type)
+      assert.equal(target.hp, target.max - 3 * attacker.damage, type)
+    }
+  }
+})
+
 test('each faction can command its full roster against either opponent', () => {
   assert.equal(new Set(types).size, 12)
   for (const player of Object.keys(factions))
