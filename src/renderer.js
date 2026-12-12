@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { arena, barricades } from './arena.js'
-import { field, canSee, distance } from './field.js'
+import { field, canSee, distance, obstacles } from './field.js'
 import { types } from './factions.js'
 import { attackPose } from './attack.js'
 import { loadHackerAsset } from './player.js'
@@ -273,7 +273,34 @@ export async function createView(canvas) {
     robots = new T.Scene()
   const cover = barricades()
   robots.add(cover)
-  const camera = new T.PerspectiveCamera(29, 1, 0.5, 240)
+  const overview = new T.PerspectiveCamera(29, 1, 0.5, 240)
+  const shoulder = new T.PerspectiveCamera(62, 1, 0.08, 240)
+  let camera = overview
+  let heading
+  let overviewHorizon
+  const boom = new T.Ray()
+  const hit = new T.Vector3()
+  const coverBounds = obstacles.map(({ x, z, width, depth }) => new T.Box3(
+    new T.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2),
+    new T.Vector3(x + width / 2 + 0.2, 3.2, z + depth / 2 + 0.2),
+  ))
+  function follow(hacker, dt) {
+    heading ??= hacker.angle
+    const turn = hacker.angle - heading
+    heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-9 * dt))
+    const backX = Math.sin(heading), backZ = Math.cos(heading)
+    boom.origin.set(hacker.x, 1.55, hacker.z)
+    boom.direction.set(3 * backX + 0.55 * backZ, 0.65, 3 * backZ - 0.55 * backX)
+    let length = boom.direction.length()
+    boom.direction.normalize()
+    for (const box of coverBounds) {
+      if (boom.intersectBox(box, hit)) length = Math.min(length, boom.origin.distanceTo(hit))
+    }
+    boom.at(length, shoulder.position)
+    shoulder.lookAt(hacker.x - 5 * backX, 1.05, hacker.z - 5 * backZ)
+    shoulder.updateMatrixWorld()
+    horizon.value = project(hacker.x - 90 * backX, 0, hacker.z - 90 * backZ).y / innerHeight
+  }
   const reflection = new T.WebGLRenderTarget(1, 1)
   const { horizon, setColors } = arena(stage, reflection.texture)
   const teams = [new T.Color(), new T.Color()]
@@ -283,9 +310,9 @@ export async function createView(canvas) {
     loadHackerAsset(),
     ...types.map(async (type) => (assets[type] = await loadUnit(type))),
   ])
-  const project = (x, y, z) => {
-    const p = new T.Vector3(x, y, z).project(camera)
-    return { x: ((1 + p.x) * innerWidth) / 2, y: ((1 - p.y) * innerHeight) / 2 }
+  const project = (x, y, z, lens = camera) => {
+    const p = new T.Vector3(x, y, z).project(lens)
+    return { visible: p.z >= -1 && p.z <= 1, x: ((1 + p.x) * innerWidth) / 2, y: ((1 - p.y) * innerHeight) / 2 }
   }
   let lastPreview = ''
   function resize() {
@@ -297,15 +324,18 @@ export async function createView(canvas) {
     const { width: w, height: h } = canvas
     bloom.resize(w, h)
     reflection.setSize(w >> 1, h >> 1)
-    camera.aspect = aspect
+    overview.aspect = aspect
     const width = Math.max(field.width + 7, (field.depth + 1) * aspect)
-    const dist = width / (2 * Math.tan((0.5 * camera.fov * Math.PI) / 180) * aspect)
+    const dist = width / (2 * Math.tan((0.5 * overview.fov * Math.PI) / 180) * aspect)
     const pitch = T.MathUtils.degToRad(Math.min(52, 58 / aspect))
-    camera.position.set(0, dist * Math.sin(pitch), dist * Math.cos(pitch))
-    camera.lookAt(0, 0, 0)
-    camera.setViewOffset(w, h, 0, -0.035 * h, w, h)
-    camera.updateMatrixWorld()
-    horizon.value = project(0, 0, -field.depth / 2 + 0.3).y / innerHeight
+    overview.position.set(0, dist * Math.sin(pitch), dist * Math.cos(pitch))
+    overview.lookAt(0, 0, 0)
+    overview.setViewOffset(w, h, 0, -0.035 * h, w, h)
+    overview.updateMatrixWorld()
+    shoulder.aspect = aspect
+    shoulder.updateProjectionMatrix()
+    overviewHorizon = project(0, 0, -field.depth / 2 + 0.3, overview).y / innerHeight
+    if (camera === overview) horizon.value = overviewHorizon
   }
   resize()
   window.addEventListener('resize', resize)
@@ -345,6 +375,7 @@ export async function createView(canvas) {
   const effects = []
   let matchup
   function deploy(game) {
+    heading = undefined
     lastPreview = ''
     for (const fx of effects) fx.life = 0
     const colors = game.sides.map((side) => side.color)
@@ -418,6 +449,7 @@ export async function createView(canvas) {
       if (u.hp <= 0 || (enemiesOnly && !u.team)) return
       const bottom = project(u.x, 0, u.z),
         top = project(u.x, heights[u.type], u.z)
+      if (!bottom.visible || !top.visible) return
       const height = bottom.y - top.y
       // Cover the head and tail as well as the ring for long, low bodies.
       const length = Math.min(2, assets[u.type].geo.boundingBox.max.z * sizes[u.type])
@@ -432,6 +464,7 @@ export async function createView(canvas) {
         b = along(length),
         dx = b.x - a.x,
         dy = b.y - a.y
+      if (!a.visible || !b.visible) return
       const f = T.MathUtils.clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
       const d = Math.hypot(
         (a.x + dx * f - x) / Math.max(20, height * 0.52, innerWidth * 0.019),
@@ -460,11 +493,13 @@ export async function createView(canvas) {
     ].join(',')
     if (!running && !effects.length && lastPreview === preview) return
     lastPreview = running || effects.length ? '' : preview
+    if (camera === shoulder) follow(game.hackers[0], dt)
     commanders.forEach(({ visual, ring, label }, team) => {
       const h = game.hackers[team]
       visual.update(game, running ? dt : 0)
       ring.position.set(h.x, 0.04, h.z)
       const p = project(h.x, 1.5, h.z)
+      label.hidden = !p.visible || (camera === shoulder && team === 0)
       label.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       label.style.color = game.sides[team].color
@@ -487,6 +522,7 @@ export async function createView(canvas) {
         u === game.focus || u === hover || u === task?.target,
       )
       const p = project(u.x, heights[u.type] + 0.35, u.z)
+      bar.hidden = !p.visible
       bar.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       bar.style.setProperty('--team', game.sides[u.team].color)
@@ -530,6 +566,14 @@ export async function createView(canvas) {
   }
   return {
     draw,
+    toggleCamera(game) {
+      camera = camera === overview ? shoulder : overview
+      heading = undefined
+      if (camera === shoulder) follow(game.hackers[0], 0)
+      else horizon.value = overviewHorizon
+      lastPreview = ''
+      return camera === shoulder
+    },
     previewRobot(unit, faction) {
       return robot(unit, assets[unit.type], faction)
     },

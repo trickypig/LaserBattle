@@ -7,6 +7,23 @@ export function commander(team) {
 }
 
 export const RUN_SPEED = 6.5
+// The authored Hacker faces local -Z. Positive yaw turns that heading left.
+export function steer(hacker, forward, turn, dt) {
+  hacker.moving = false
+  if (!forward && !turn) return
+  hacker.task = null
+  hacker.angle += turn * Math.PI * 0.8 * dt
+  if (!forward) return
+  const step = forward * RUN_SPEED * dt
+  const next = fitToField({
+    x: hacker.x - Math.sin(hacker.angle) * step,
+    z: hacker.z - Math.cos(hacker.angle) * step,
+  })
+  hacker.moving = distance(hacker, next) > 1e-6
+  hacker.x = next.x
+  hacker.z = next.z
+}
+
 export const durations = { deploy: 40 / 24, plant: 26 / 24, throw: 0.4, flight: 0.45 }
 const actions = {
   move: { range: 0 },

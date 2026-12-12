@@ -1,6 +1,6 @@
 import { factions, unitProfile } from './factions.js'
 import { updateAttack } from './attack.js'
-import { commander, dispatch, advanceTask } from './commander.js'
+import { commander, dispatch, advanceTask, steer } from './commander.js'
 import { canSee, distance, fitToField, waypoint } from './field.js'
 export { distance } from './field.js'
 
@@ -184,7 +184,7 @@ function separate(live) {
   }
 }
 
-export function tick(game, dt, emit = () => {}) {
+export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   if (game.winner !== null) return
   game.time += dt
   const live = game.units.filter((u) => u.hp > 0)
@@ -197,6 +197,7 @@ export function tick(game, dt, emit = () => {}) {
     }
   }
   if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) setOrder(game, 'advance')
+  steer(game.hackers[0], forward, turn, dt)
   updateCommanders(game, live, dt, emit)
   const destinations = new Map()
   for (const u of live) {

@@ -75,7 +75,7 @@ export function commanderView(asset, team, teams, heights) {
   function update(game, dt) {
     const h = game.hackers[team]
     const task = h.task
-    const phase = task?.phase ?? 'idle'
+    const phase = task?.phase ?? (h.moving ? 'run' : 'idle')
     const throwing = phase === 'throw' || phase === 'flight'
     actor.mesh.position.set(h.x, 0, h.z)
     actor.mesh.rotation.y = h.angle
@@ -96,7 +96,7 @@ export function commanderView(asset, team, teams, heights) {
       elbow.rotation.x = 1.55 + follow * (0.75 * Math.sin(Math.PI * pull) - pull)
       if (phase === 'flight' && changed) hand.getWorldPosition(origin)
     }
-    route.update(h, phase === 'run' ? task.target : null)
+    route.update(h, task?.phase === 'run' ? task.target : null)
     const stolen = game.units.find((u) => u.hp > 0 && u.team === team && u.until)
     implant.mesh.visible = !!stolen
     if (stolen) {

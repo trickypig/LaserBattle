@@ -20,6 +20,27 @@ function fixture() {
   return { g, h, target }
 }
 
+test('manual steering backs up without turning, rotates in place, and respects cover', () => {
+  const { g, h, target } = fixture()
+  const start = { ...h }
+  hack(g, target)
+  tick(g, dt, undefined, 1, 0)
+  assert.equal(h.task, null)
+  assert.equal(g.mode, 'hold')
+  assert.ok(h.x > start.x)
+  tick(g, dt, undefined, -1, 0)
+  assert.ok(distance(h, start) < 1e-8)
+  assert.equal(h.angle, start.angle)
+  tick(g, dt, undefined, 0, 1)
+  assert.ok(h.angle > start.angle)
+  assert.ok(distance(h, start) < 1e-8)
+  tick(g, dt, undefined, 0, -1)
+  for (let i = 0; i < 180; i++) tick(g, dt, undefined, 1, 0)
+  assert.ok(h.x < -6 && h.x > start.x)
+  assert.ok(canWalk(start, h))
+  assert.equal(h.moving, false)
+})
+
 test('only unoccupied ground sends the Hacker on a free move', () => {
   const { g, target } = fixture()
   assert.equal(clickOrder(null, null), 'move')

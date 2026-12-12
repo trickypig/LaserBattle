@@ -13,6 +13,11 @@ const $ = (s) => document.querySelector(s)
 const field = $('#field'),
   modal = $('dialog'),
   start = $('#start')
+const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
+const held = new Set()
+window.addEventListener('keyup', (e) => held.delete(e.code))
+window.addEventListener('blur', () => held.clear())
+
 const orders = [...document.querySelectorAll('[data-mode]')]
 const hints = {
   advance: 'Move in and attack nearby enemies',
@@ -214,12 +219,21 @@ function begin() {
   previous = performance.now()
 }
 start.onclick = begin
+function toggleCamera() {
+  if (!view || !game) return
+  const following = view.toggleCamera(game)
+  $('#camera').setAttribute('aria-pressed', String(following))
+  $('#camera').title = following ? 'Switch to battlefield view (V)' : 'Switch to Hacker view (V)'
+  hover = null
+}
+$('#camera').onclick = toggleCamera
 $('#audio').onclick = () => {
   sound = !sound
   $('#audio').setAttribute('aria-pressed', String(sound))
   tone(420, 820)
 }
 function menu(kind) {
+  held.clear()
   const end = kind === 'end'
   $('dialog h2').textContent = end
     ? ['Victory', 'Defeat', 'Draw'][game.winner]
@@ -246,6 +260,7 @@ function menu(kind) {
 $('#pause').onclick = () => menu('pause')
 $('#help').onclick = () => menu('help')
 function reset() {
+  held.clear()
   game = battle(player, opponent.value)
   panels.forEach((panel, i) => {
     const side = game.sides[i]
@@ -258,7 +273,7 @@ function reset() {
   $('#enemyName').textContent = game.sides[1].name
   field.setAttribute(
     'aria-label',
-    game.sides[0].name + ' on the left against ' + game.sides[1].name + ' on the right',
+    game.sides[0].name + ' against ' + game.sides[1].name,
   )
   $('#setup').hidden = true
   document.body.classList.remove('selecting')
@@ -282,6 +297,12 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || modal.open || !$('#setup').hidden) return
+  if (running && movementCodes.has(e.code)) {
+    e.preventDefault()
+    held.add(e.code)
+    return
+  }
+  if (e.key.toLowerCase() === 'v') toggleCamera()
   const index = '1234h'.indexOf(e.key.toLowerCase())
   if (index !== -1) choose(orders[index].dataset.mode)
   if (e.key === 'Escape' || e.code === 'Space') {
@@ -321,8 +342,10 @@ function frame(now) {
     clock += dt
     if (running) {
       accumulator += dt
+      const forward = Number(held.has('KeyW')) - Number(held.has('KeyS'))
+      const turn = Number(held.has('KeyA')) - Number(held.has('KeyD'))
       while (accumulator >= 1 / 60) {
-        tick(game, 1 / 60, event)
+        tick(game, 1 / 60, event, forward, turn)
         accumulator -= 1 / 60
       }
     }

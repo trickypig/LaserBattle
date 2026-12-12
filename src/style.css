@@ -171,6 +171,10 @@ button svg {
   stroke-linejoin: round;
   fill: none;
 }
+#camera[aria-pressed='true'] {
+  color: var(--player);
+  border-color: currentColor;
+}
 #pause svg,
 #start svg {
   fill: currentColor;

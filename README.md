@@ -34,17 +34,21 @@ menu or after a match to return to the selection screen.
 
 | Key | Order | Effect |
 |---|---|---|
+| W / S | Drive Hacker | Move forward or backward along your facing in either view |
+| A / D | Turn Hacker | Turn left or right. The Hacker camera turns with you |
 | Click empty ground | Move Hacker | Run to that spot without changing the army's current order |
 | 1 | Advance | Close on nearby opponents |
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
 | 3 | Rally | Run to the selected spot and deploy a satellite dish to call the formation |
 | 4 | Focus | Close to within five units and toss a homing beacon onto an enemy. Clicking an enemy directly also works |
 | H | Hack | Approach within 1.35 units and plant a device to borrow a robot for nine seconds or reclaim a stolen ally |
+| V | Switch camera | Toggle between the battlefield overview and a close view behind your Hacker |
 | Esc | Cancel or pause | Cancel target selection or a pending Hacker action, otherwise open the pause menu |
 
 The Hacker marked **YOU** follows the dashed route around cover. Robots keep their
 previous order until the dish is placed or the beacon lands. A new assignment
 replaces the pending one. Right-click to cancel. Advance and Hold are immediate.
+Manual steering cancels the current Hacker assignment and keeps the army order.
 Opening assignments start when the battle begins.
 
 Both Hackers must reach a robot and complete the plant to change its allegiance.
