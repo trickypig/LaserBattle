@@ -37,6 +37,7 @@ MODELS = [
     ("Viper",     "viper/viper.py",                   "feral"),
     ("Raptor",    "raptor/raptor.py",                 "feral"),
     ("Trihorn",   "trihorn/trihorn.py",               "feral"),
+    ("Stegosaur", "stegosaur/stegosaur.py",           "feral"),
     ("Enforcer",  "enforcer/enforcer.py",             "redline"),
     ("Bastion",   "bastion/bastion.py",               "redline"),
     ("Reaper",    "reaper/reaper.py",                 "redline"),

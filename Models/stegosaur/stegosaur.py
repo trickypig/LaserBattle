@@ -194,6 +194,8 @@ def construct():
     torso(); neck_and_head(); tail(); plates()
     for s in (-1,1):
         leg(s, True); leg(s, False)
+    # Flush the last foot pad's location before turn() reads its world matrix.
+    bpy.context.view_layer.update()
     turn(-42, pivot=(0,1.0,0), recentre=True)
 
 

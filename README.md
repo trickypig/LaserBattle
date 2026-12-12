@@ -48,8 +48,8 @@ Sleek, dark infiltration machines built to look like insects.
 |---|---|---|
 | Stalker | Six-legged walker | `Models/stalker/` (+ walk cycle) |
 | Dragonfly | Hovering flier with foil wings and a compound optic | `Models/dragonfly/` (+ hover cycle) |
-| Centipede | Low crawler with thirteen pairs of walking legs and front sensor whiskers | `Models/centipede/` |
-| Mantis | Upright scout with compound eyes, folded wing cases and hinged capture arms | `Models/mantis/` |
+| Centipede | Low crawler with thirteen pairs of walking legs and front sensor whiskers | `Models/centipede/` (+ walk cycle) |
+| Mantis | Upright scout with compound eyes, folded wing cases and hinged capture arms | `Models/mantis/` (+ walk cycle) |
 
 ### Feral Circuit
 Aggressive predator frames built to look like dinosaurs and reptiles.
@@ -66,6 +66,7 @@ Aggressive predator frames built to look like dinosaurs and reptiles.
 | Raptor | Two-legged hunter with dorsal spines and a tail | `Models/raptor/` |
 | Viper | Snake-like machine, raised cobra posture. Moved here from Night Relay | `Models/viper/` (+ slither cycle) |
 | Trihorn | Four-legged heavy line-breaker, triceratops-inspired: plate-fan shield frill with sensor ports, twin brow lances with furnace emitters, nose horn, bronze cutting beak | `Models/trihorn/` |
+| Stegosaur | Four-legged heavy walker: arched armoured back with two staggered rows of rim-lit heat-sink plates, chest furnace, cutter beak, four-spike tail | `Models/stegosaur/` |
 
 ### Redline Legion
 Disciplined military war machines: humanoids, droids and mecha.
@@ -82,7 +83,7 @@ Disciplined military war machines: humanoids, droids and mecha.
 | Enforcer | Humanoid assault frame: rotary cannon arm and taloned off-hand | `Models/enforcer/` (+ head close-up) |
 | Bastion | Heavy siege mecha: cockpit canopy, shoulder missile racks, shield-and-claw arm, twin heavy cannon | `Models/bastion/` |
 | Reaper | Lean sniper/skirmisher: backward-bending legs on flat metal feet, sensor head, scythe forearm, long rail rifle | `Models/reaper/` |
-| Cyclops | Hunched one-eyed brute: giant reactor eye under a V brow, single horn, armour hump, knuckled siege fist, forge maul | `Models/cyclops/` |
+| Cyclops | Hunched one-eyed brute: oversized head with a giant reactor eye under a V brow, single horn, compact pauldrons, armour hump, knuckled siege fist, forge maul | `Models/cyclops/` |
 
 ## Team colours and hacking
 
@@ -126,6 +127,7 @@ teams (the Viper already has) and every droid can be shown in every palette.
 Models/
   droid_kit.py          shared kit: team palettes, --team/--hacked-by/--stage options,
                         stage, geometry helpers
+  gait.py               shared walk-cycle rigging: IK legs, looping bake, travel
   contact_sheet.py      renders every droid in every palette into contact sheets
   contact_sheets/       the sheets (individual renders in cells/ are not committed)
   tools/encode_frames.py  PNG sequence -> MP4, using Blender's own FFmpeg
@@ -136,9 +138,10 @@ Models/
     <Droid> - <Cycle>.*   animation blend / video, where there is one
 ```
 
-Droids: `stalker`, `dragonfly`, `centipede`, `mantis`, `viper`, `raptor`, `trihorn`, `enforcer`, `bastion`, `reaper`,
-`cyclops`. Each script carries a default palette, its home team's, used when `--team`
-isn't given. Change it when a droid changes teams, and update the tables above.
+Droids: `stalker`, `dragonfly`, `centipede`, `mantis`, `viper`, `raptor`, `trihorn`,
+`stegosaur`, `enforcer`, `bastion`, `reaper`, `cyclops`. Each script carries a default
+palette, its home team's, used when `--team` isn't given. Change it when a droid
+changes teams, and update the tables above.
 
 ## Pipeline
 
@@ -170,8 +173,14 @@ isn't given. Change it when a droid changes teams, and update the tables above.
 - `python Models/contact_sheet.py` renders every droid in every palette and saves
   two sheets to `Models/contact_sheets/`: **Full Palettes** and **Hacked**. Individual
   renders are cached in `cells/`; pass `--fresh` to redo them.
-- Animated units (Stalker walk, Viper slither, Dragonfly hover) have separate
-  scripts or blends that add a rig and a looping in-place cycle.
+- Animated units (Stalker walk, Viper slither, Dragonfly hover, Centipede walk,
+  Mantis walk) have separate scripts or blends that add a rig and a looping in-place
+  cycle. The Centipede and Mantis walks (`<droid>_walk.py`) are built on
+  `Models/gait.py`, which records each part as the build script makes it, adds
+  two-bone IK legs, bakes the gait and carries the rig forward on a travel empty.
+  Save one with `-- --blend "Models/mantis/Mantis - Walk.blend"`, or render frames
+  with `-- --frames C:/out/frame_`. The Centipede walks with its spine
+  straightened, since the hero pose's curl can't walk a straight line.
   `Models/tools/encode_frames.py` turns a folder of rendered frames into an MP4.
 
 ## Open questions
@@ -188,4 +197,4 @@ isn't given. Change it when a droid changes teams, and update the tables above.
   - **Bastion** (Redline) has a three-pronged crusher claw hand. This could stay as a
     mechanical gripper or become a hydraulic hand.
   - **Cyclops** (Redline) has a single horn.
-- Night Relay and Redline Legion each have four units. Feral Circuit has three (Raptor, Viper and Trihorn).
+- Night Relay, Feral Circuit and Redline Legion each have four units.
