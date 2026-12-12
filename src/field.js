@@ -2,8 +2,10 @@ export const field = { width: 56, depth: 34, limitX: 24, limitZ: 13 }
 export const clearance = 1.65
 export const obstacles = [-1, 1].flatMap((side) => [
   { x: side * 6, z: 0, width: 2.4, depth: 5.6 },
-  { x: side * 8.2, z: -9.4, width: 4.2, depth: 2.4 },
-  { x: side * 8.2, z: 9.4, width: 4.2, depth: 2.4 },
+  { x: side * 8.2, z: -9.4, width: 4.2, depth: 2.4, height: 8.4 },
+  { x: side * 8.2, z: 9.4, width: 4.2, depth: 2.4, height: 6.8 },
+  { x: side * 17, z: -8, width: 3.6, depth: 3, height: 9.8 },
+  { x: side * 17, z: 8, width: 3.6, depth: 3, height: 8.1 },
 ])
 
 // Separating axes for a segment and an axis-aligned box: X, Z and the

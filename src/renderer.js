@@ -272,7 +272,8 @@ export async function createView(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: false, antialias: false })
   const stage = new T.Scene(),
     robots = new T.Scene()
-  const cover = barricades()
+  const streetView = { value: false }
+  const cover = barricades(streetView)
   robots.add(cover)
   const overview = new T.PerspectiveCamera(29, 1, 0.5, 240)
   const shoulder = new T.PerspectiveCamera(62, 1, 0.08, 240)
@@ -281,9 +282,9 @@ export async function createView(canvas) {
   let overviewHorizon
   const boom = new T.Ray()
   const hit = new T.Vector3()
-  const coverBounds = obstacles.map(({ x, z, width, depth }) => new T.Box3(
+  const coverBounds = obstacles.map(({ x, z, width, depth, height }) => new T.Box3(
     new T.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2),
-    new T.Vector3(x + width / 2 + 0.2, 3.2, z + depth / 2 + 0.2),
+    new T.Vector3(x + width / 2 + 0.2, height ?? 3.2, z + depth / 2 + 0.2),
   ))
   function follow(hacker, dt) {
     heading ??= hacker.angle
@@ -450,16 +451,28 @@ export async function createView(canvas) {
   function point(x, y) {
     ray.setFromCamera({ x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight }, camera)
     const p =
-      ray.intersectObject(cover)[0]?.point ??
+      ray.intersectObject(cover).find(hit => camera === shoulder || hit.point.y < 2.9)?.point ??
       ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3())
     if (p && Math.abs(p.x) <= field.width / 2 && Math.abs(p.z) <= field.depth / 2)
       return { x: p.x, z: p.z }
+  }
+  const sight = new T.Ray()
+  const targetPoint = new T.Vector3()
+  function hiddenByCover(x, y, z) {
+    if (camera !== shoulder) return false
+    targetPoint.set(x, y, z)
+    sight.origin.copy(camera.position)
+    sight.direction.subVectors(targetPoint, sight.origin).normalize()
+    const distanceSq = sight.origin.distanceToSquared(targetPoint)
+    return coverBounds.some(box => !box.containsPoint(sight.origin) && sight.intersectBox(box, hit)
+      && sight.origin.distanceToSquared(hit) < distanceSq)
   }
   function pick(game, x, y, enemiesOnly = true) {
     let best = 1,
       unit = null
     game.units.forEach((u) => {
       if (u.hp <= 0 || (enemiesOnly && !u.team)) return
+      if (hiddenByCover(u.x, heights[u.type] * 0.6, u.z)) return
       const bottom = project(u.x, 0, u.z),
         top = project(u.x, heights[u.type], u.z)
       if (!bottom.visible || !top.visible) return
@@ -512,7 +525,7 @@ export async function createView(canvas) {
       visual.update(game, running ? dt : 0)
       ring.position.set(h.x, 0.04, h.z)
       const p = project(h.x, 1.5, h.z)
-      label.hidden = !p.visible || (camera === shoulder && team === 0)
+      label.hidden = !p.visible || (camera === shoulder && team === 0) || hiddenByCover(h.x, 1.5, h.z)
       label.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       label.style.color = game.sides[team].color
@@ -535,7 +548,7 @@ export async function createView(canvas) {
         u === game.focus || u === hover || u === task?.target,
       )
       const p = project(u.x, heights[u.type] + 0.35, u.z)
-      bar.hidden = !p.visible
+      bar.hidden = !p.visible || hiddenByCover(u.x, heights[u.type] * 0.6, u.z)
       bar.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       bar.style.setProperty('--team', game.sides[u.team].color)
@@ -618,6 +631,7 @@ export async function createView(canvas) {
     portrait,
     toggleCamera(game) {
       camera = camera === overview ? shoulder : overview
+      streetView.value = camera === shoulder
       heading = undefined
       if (camera === shoulder) follow(game.hackers[0], 0)
       else horizon.value = overviewHorizon

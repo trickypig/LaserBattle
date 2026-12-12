@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cityBuildings } from './buildings.js'
 import { field, obstacles } from './field.js'
 
 let seed = 41
@@ -264,14 +265,21 @@ function deck(colors) {
     )
     c.restore()
   }
+  // The east-west boulevard runs between the two rows of towers.
+  c.fillStyle = '#657391'
+  for (const z of [-135, 135])
+    for (let x = -1480; x < 1480; x += 116) c.fillRect(x, z, 43, 3)
+  for (const x of [-690, 690])
+    for (let z = -202; z < 202; z += 44) c.fillRect(x - 21, z, 42, 14)
   return texture(c)
 }
 
 // Each barricade uses the same footprint as simulation cover. Batch the
 // plated sides, inset vents, luminous seams and hazard markings into one draw.
-export function barricades() {
+export function barricades(streetView = { value: false }) {
   const parts = []
   for (const block of obstacles) {
+    if (block.height) continue
     const across = block.width > block.depth
     const length = Math.max(block.width, block.depth)
     const width = Math.min(block.width, block.depth)
@@ -325,7 +333,9 @@ export function barricades() {
     mesh.setMatrixAt(i, matrix)
     mesh.setColorAt(i, color)
   })
-  return mesh
+  const cover = new T.Group()
+  cover.add(mesh, cityBuildings(obstacles.filter(block => block.height), streetView))
+  return cover
 }
 
 export function arena(scene, reflection) {
