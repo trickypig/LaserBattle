@@ -144,7 +144,11 @@ export function createHacker(asset, { outfit = DEFAULT_SKIN.outfit, tone = DEFAU
       const next = action(name)
       if (next === body && LOOPS.has(name) && next.isRunning()) return
       next.reset().setEffectiveWeight(1).play()
-      if (body && body !== next) next.crossFadeFrom(body, FADE, false)
+      if (body && body !== next) {
+        // The replaced clip keeps running through the crossfade; it must not report.
+        callbacks.delete(body)
+        next.crossFadeFrom(body, FADE, false)
+      }
       if (onDone) callbacks.set(next, onDone)
       else callbacks.delete(next)
       body = next

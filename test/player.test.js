@@ -181,3 +181,18 @@ test('props play their own clips in team colours', () => {
   assert.throws(() => dish.play('device_blink'), /dish_unfold/)
   assert.throws(() => createProp(asset, 'laser', 0, teams), /prop/)
 })
+
+test("an interrupted one-shot never reports, even if it ends during the crossfade", () => {
+  const h = createHacker(fakeAsset(), { teams })
+  let stale = 0,
+    planted = 0
+  h.play('plant', () => {
+    stale++
+    h.play('idle')
+  })
+  h.update(0.9) // 0.1 s before plant ends: the crossfade outlasts it
+  h.play('run', () => planted++)
+  h.update(0.2)
+  assert.equal(stale, 0)
+  assert.ok(h.action('run').isRunning())
+})
