@@ -43,8 +43,12 @@
   text-transform: uppercase;
   transform: skew(-7deg);
   letter-spacing: -0.035em;
-  margin: 0 0 clamp(26px, 5vh, 66px);
+  margin: 0;
   text-shadow: 0 2px 26px #9fc6ff30;
+}
+.preview-hint {
+  color: #c7d3eb;
+  margin: 7px 0 clamp(18px, 3vh, 42px);
 }
 #choices {
   display: grid;
@@ -228,7 +232,6 @@
   }
   #team-title {
     font-size: clamp(20px, 6vw, 30px);
-    margin-bottom: 21px;
   }
   .match {
     gap: 10px;
@@ -245,5 +248,272 @@
 @media (prefers-reduced-motion: reduce) {
   #choices button {
     transition: none;
+  }
+}
+
+/* Keep team switching and deployment next to the expanded lineup. */
+#setup.inspecting {
+  padding: 60px 4vw 28px;
+}
+.inspecting .hangar {
+  width: min(100%, 1200px);
+}
+.inspecting .preview-hint {
+  display: none;
+}
+.inspecting #team-title {
+  font-size: clamp(21px, 2vw, 32px);
+  margin-bottom: 20px;
+}
+.inspecting #choices button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: clamp(76px, 12vh, 122px);
+  transform: none;
+}
+.inspecting #choices img {
+  width: 40%;
+  height: 100%;
+  mask-image: linear-gradient(to right, black 73%, transparent);
+}
+.inspecting .identity {
+  padding: 0 0 0 2%;
+}
+.inspecting .identity strong {
+  margin: 0;
+  font-size: clamp(12px, 1.22vw, 17px);
+}
+.inspecting #choices .crest,
+.inspecting .identity > span {
+  display: none;
+}
+.inspecting #choices .check {
+  top: 6px;
+  right: 6px;
+  width: 17px;
+}
+.inspecting .match {
+  margin-top: 20px;
+}
+.roster-head {
+  margin: 22px 0 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.roster-head h3 {
+  font: 700 clamp(16px, 1.5vw, 22px) var(--display);
+  color: var(--chosen);
+  margin: 0;
+}
+#clips {
+  display: flex;
+  gap: 4px;
+}
+#clips button {
+  color: #c2d1ea;
+  font-size: 14px;
+  min-width: 68px;
+  padding: 7px 12px;
+  border-radius: 4px;
+}
+#clips [aria-pressed='true'],
+#clips button:hover {
+  color: var(--chosen);
+  background: color-mix(in srgb, var(--chosen) 12%, #060917);
+  border-color: currentColor;
+}
+#roster[data-motion='idle'] [data-clip='idle'],
+#roster[data-motion='move'] [data-clip='move'],
+#roster[data-motion='attack'] [data-clip='attack'] {
+  box-shadow: inset 0 -2px var(--chosen);
+  color: var(--chosen);
+}
+#lineup {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(9px, 1.2vw, 20px);
+}
+#previews {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+#lineup article {
+  background: linear-gradient(#0e192d, #060c1b 70%);
+  border: 1px solid #34425f;
+  border-radius: 7px;
+}
+#lineup h4 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 6% 0;
+  text-transform: capitalize;
+  font: 700 clamp(14px, 1.28vw, 20px) var(--display);
+}
+#lineup h4 span {
+  color: var(--chosen);
+  font:
+    700 14px Rajdhani,
+    sans-serif;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.turntable {
+  position: relative;
+  height: clamp(140px, min(17vw, 24vh), 246px);
+  background: radial-gradient(
+    ellipse at 50% 65%,
+    color-mix(in srgb, var(--chosen) 13%, transparent),
+    transparent 70%
+  );
+  cursor: grab;
+  touch-action: pan-y;
+}
+.turntable:active {
+  cursor: grabbing;
+}
+.turntable:focus-visible {
+  outline: 2px solid var(--chosen);
+}
+.turntable:before {
+  position: absolute;
+  content: '';
+  inset: 75% 13% 4%;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--chosen) 65%, transparent);
+  background: radial-gradient(ellipse, #010615 18%, transparent 69%);
+  box-shadow:
+    0 0 13px color-mix(in srgb, var(--chosen) 18%, transparent),
+    inset 0 0 9px #020511;
+}
+.signature {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--chosen);
+  padding: 3px 0 9px;
+}
+#lineup dl {
+  margin: 0 6%;
+  padding: 9px 0 12px;
+  border-top: 1px solid #334059;
+  color: #b5c6e4;
+  font-size: 16px;
+  line-height: 1.32;
+}
+#lineup dl div {
+  display: flex;
+  justify-content: space-between;
+}
+#lineup dd {
+  margin: 0;
+  font-weight: 700;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.roster-note {
+  font-size: 16px;
+  color: #b5c6e4;
+  margin: 13px 0 0;
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .selecting header {
+    padding-block: 14px;
+    background: #070e1f;
+  }
+  #setup.inspecting {
+    padding-block: 54px 16px;
+  }
+  .inspecting #team-title {
+    margin-bottom: 12px;
+    font-size: 21px;
+  }
+  .inspecting #choices button {
+    height: 76px;
+  }
+  .roster-head {
+    margin: 14px 0 10px;
+  }
+  .inspecting .match {
+    margin-top: 12px;
+  }
+  #lineup dl {
+    line-height: 1.2;
+  }
+}
+@media (max-width: 900px) {
+  .inspecting #choices img {
+    width: 32%;
+  }
+  #lineup h4 {
+    font-size: 14px;
+  }
+  #lineup h4 span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .inspecting #choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inspecting #choices button {
+    display: block;
+    height: auto;
+  }
+  .inspecting #choices img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1.5;
+    mask-image: linear-gradient(black 70%, transparent);
+  }
+  .inspecting .identity {
+    padding: 0 2px 8px;
+    text-align: center;
+  }
+  .inspecting .identity strong {
+    font-size: clamp(10px, 2.3vw, 13px);
+    text-transform: none;
+  }
+  .roster-head {
+    flex-direction: column;
+    margin: 16px 0 10px;
+  }
+  #lineup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .turntable {
+    height: clamp(110px, 32vw, 190px);
+  }
+  #lineup dl,
+  .signature,
+  .roster-note {
+    font-size: 14px;
+  }
+  #lineup h4 {
+    margin: 10px 5% 0;
+    font-size: clamp(12px, 3.2vw, 16px);
+  }
+  #clips button {
+    min-width: 0;
+    padding: 6px 10px;
+  }
+  #clips {
+    max-width: 100%;
+  }
+  .inspecting .match {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 400px) {
+  #lineup h4 {
+    flex-direction: column;
+    gap: 3px;
   }
 }

@@ -2,9 +2,10 @@ import * as T from 'three'
 import { arena, barricades } from './arena.js'
 import { field, canSee, distance } from './field.js'
 import { types } from './factions.js'
+import { attackPose } from './attack.js'
 
-const paint = (c) => new T.Color(c).convertLinearToSRGB()
-const sizes = {
+export const paint = (c) => new T.Color(c).convertLinearToSRGB()
+export const sizes = {
   stalker: 0.69,
   mantis: 0.71,
   bastion: 0.74,
@@ -33,33 +34,43 @@ const heights = {
   dragonfly: 2.65,
 }
 
-async function loadUnit(type) {
+export async function loadUnit(type) {
   const response = await fetch(import.meta.env.BASE_URL + 'units/' + type + '.bin')
   if (!response.ok) throw Error('Missing ' + type)
-  const file = await response.arrayBuffer()
-  const [count, indices, bones, frames] = new Uint32Array(file, 0, 4)
-  const data = new Float32Array(file, 16, bones * frames * 16)
-  const vertices = new T.InterleavedBuffer(new Float32Array(file, 16 + data.byteLength, count * 5), 5)
+  return decodeUnit(await response.arrayBuffer())
+}
+
+export function decodeUnit(file) {
+  const [count, indices, bones, frames, attackFrames, strike] = new Uint32Array(file, 0, 6)
+  const data = new Float32Array(file, 24, bones * (frames + attackFrames) * 16)
+  const vertices = new T.InterleavedBuffer(new Float32Array(file, 24 + data.byteLength, count * 5), 5)
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.InterleavedBufferAttribute(vertices, 3, 0))
   geo.setAttribute('slot', new T.InterleavedBufferAttribute(vertices, 1, 3))
   geo.setAttribute('bone', new T.InterleavedBufferAttribute(vertices, 1, 4))
   geo.setIndex(new T.BufferAttribute(new Uint16Array(file, file.byteLength - indices * 2), 1))
   geo.computeBoundingBox()
-  // One texel row per rigid transform. Even the 97-part Centipede fits without
-  // exhausting vertex uniforms on mobile GPUs.
-  const poses = new T.DataTexture(data, 4, bones * frames, T.RGBAFormat, T.FloatType)
+  // One row per frame, four RGBA texels per transform.
+  const poses = new T.DataTexture(data, 4 * bones, frames + attackFrames, T.RGBAFormat, T.FloatType)
   poses.needsUpdate = true
-  return { geo, poses, bones, frames }
+  return { geo, poses, frames, attackFrames, strike }
 }
 
-function robot(unit, asset, faction, teams, accents) {
-  const { geo, bones, poses, frames } = asset
+export function robot(
+  unit,
+  asset,
+  faction,
+  teams = [paint(faction.color)],
+  accents = [paint(faction.accent)],
+) {
+  const { geo, poses, frames } = asset
   const material = new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
       poses: { value: poses },
       rows: { value: new T.Vector3() },
+      attack: { value: new T.Vector4() },
+      pulse: { value: 0 },
       armor: { value: paint(faction.armor) },
       trim: { value: paint(faction.trim) },
       team: { value: teams[unit.team] },
@@ -71,22 +82,32 @@ function robot(unit, asset, faction, teams, accents) {
       attribute float slot,bone;
       uniform highp sampler2D poses;
       uniform vec3 rows;
-      vec4 pose(float first) {
-        int row=int(first+bone);
-        mat4 transform=mat4(texelFetch(poses,ivec2(0,row),0),texelFetch(poses,ivec2(1,row),0),
-                            texelFetch(poses,ivec2(2,row),0),texelFetch(poses,ivec2(3,row),0));
+      uniform vec4 attack;
+      vec4 pose(float frame) {
+        int row=int(frame), x=int(bone)*4;
+        mat4 transform=mat4(texelFetch(poses,ivec2(x,row),0),texelFetch(poses,ivec2(x+1,row),0),
+                            texelFetch(poses,ivec2(x+2,row),0),texelFetch(poses,ivec2(x+3,row),0));
         return transform*vec4(position,1.);
+      }
+      vec4 sampleClip(vec3 clip) {
+        return mix(pose(clip.x),pose(clip.y),clip.z);
       }
       varying float mat;
       varying vec3 world;
       void main(){
         mat=slot;
-        world=(modelMatrix*mix(pose(rows.x),pose(rows.y),rows.z)).xyz;
+        vec4 local;
+        if(attack.w>=1.) local=sampleClip(attack.xyz);
+        else {
+          local=sampleClip(rows);
+          if(attack.w>0.) local=mix(local,sampleClip(attack.xyz),attack.w);
+        }
+        world=(modelMatrix*local).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader: `
       uniform vec3 team,accent,armor,trim;
-      uniform float flash,home;
+      uniform float flash,home,pulse;
       varying float mat;
       varying vec3 world;
       void main(){
@@ -105,6 +126,7 @@ function robot(unit, asset, faction, teams, accents) {
         if(mat>3.5) light=team*1.15+vec3(.08);
         if(mat>4.5) light=accent;
         if(mat>5.5) light=mix(accent,vec3(1.),.53);
+        if(mat>3.5) light+=pulse*(team*.55+vec3(.32));
         gl_FragColor=vec4(light+flash*vec3(.7,.75,.8),1.);
       }`,
   })
@@ -113,24 +135,39 @@ function robot(unit, asset, faction, teams, accents) {
   let phase = unit.index * 0.13
   return {
     mesh,
-    update(u, dt, t) {
-      if (u.type === 'dragonfly') phase += dt / 3
+    update(u, dt, t, previewPhase) {
+      if (previewPhase !== undefined) phase = previewPhase
+      else if (u.type === 'dragonfly') phase += dt / 3
       else if (u.moving) phase += dt * (u.heavy ? 0.96 : 1.4)
       const f = (phase % 1) * frames,
         frame = Math.floor(f)
-      material.uniforms.rows.value.set(frame * bones, ((frame + 1) % frames) * bones, f % 1)
+      material.uniforms.rows.value.set(frame, (frame + 1) % frames, f % 1)
+      const strike = attackPose(u, asset)
+      const attack = material.uniforms.attack.value
+      if (strike) {
+        const a = Math.floor(strike.frame)
+        attack.set(
+          frames + a,
+          frames + Math.min(a + 1, asset.attackFrames - 1),
+          strike.frame % 1,
+          strike.weight,
+        )
+      } else attack.w = 0
+      material.uniforms.pulse.value = strike
+        ? strike.weight * Math.max(0, 1 - Math.abs(strike.frame - asset.strike) / 6)
+        : 0
       material.uniforms.team.value = teams[u.team]
       material.uniforms.accent.value = accents[u.team]
       material.uniforms.flash.value = u.hit * 4
       mesh.position.set(u.x, 0.025 + 0.025 * Math.sin(t * 3 + u.index), u.z)
-      mesh.rotation.set(-u.fired * 0.29, u.angle, 0, 'YXZ')
+      mesh.rotation.set(0, u.angle, 0, 'YXZ')
       if (u.type === 'dragonfly') mesh.position.y += 1.1
       if (u.type === 'viper') mesh.translateZ(-0.85)
     },
   }
 }
 
-function pad() {
+export function pad() {
   const mesh = new T.Mesh(
     new T.PlaneGeometry(1, 1),
     new T.ShaderMaterial({
@@ -160,7 +197,7 @@ function pad() {
 }
 
 // Extract bright pixels at half resolution, then spread them with two separable blurs.
-function post(renderer) {
+export function post(renderer) {
   const target = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const src = new T.WebGLRenderTarget(1, 1),
     a = target(),
@@ -450,6 +487,9 @@ export async function createView(canvas) {
   }
   return {
     draw,
+    previewRobot(unit, faction) {
+      return robot(unit, assets[unit.type], faction)
+    },
     point,
     pick,
     effect,

@@ -22,7 +22,7 @@ body {
   overflow: hidden;
   user-select: none;
 }
-canvas,
+#field,
 #markers,
 body:after {
   position: fixed;

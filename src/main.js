@@ -3,8 +3,9 @@ import './setup.css'
 import { battle, command, hack, tick } from './battle.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
+import { createRoster } from './roster.js'
 import night from '../Models/stalker/Stalker.png'
-import feral from '../Models/raptor/Raptor.png'
+import feral from '../Models/trihorn/Trihorn.png'
 import redline from '../Models/bastion/Bastion.png'
 
 const $ = (s) => document.querySelector(s)
@@ -33,6 +34,7 @@ let audio,
 const opponent = $('#opponent')
 const panels = [...document.querySelectorAll('.side')]
 const portraits = { night, feral, redline }
+const rosterView = createRoster()
 let player = 'night'
 function selectFaction(key) {
   const rival = opponent.value || 'redline'
@@ -49,6 +51,7 @@ function selectFaction(key) {
 for (const [id, faction] of Object.entries(factions)) {
   const button = document.createElement('button')
   button.dataset.key = id
+  button.setAttribute('aria-controls', 'roster')
   button.style.setProperty('--team', faction.color)
   const roster = faction.roster.map((name) => name[0].toUpperCase() + name.slice(1))
   button.innerHTML = `
@@ -59,7 +62,11 @@ for (const [id, faction] of Object.entries(factions)) {
       <strong>${faction.name}</strong>
       <span>${roster.join(' · ')}</span>
     </span>`
-  button.onclick = () => selectFaction(id)
+  button.onclick = () => {
+    selectFaction(id)
+    rosterView.select(faction)
+    $('#setup').scrollTop = 0
+  }
   $('#choices').append(button)
 }
 selectFaction(player)
@@ -268,6 +275,7 @@ let previous = performance.now(),
 function frame(now) {
   const dt = Math.min(0.2, Math.max(0, (now - previous) / 1000))
   previous = now
+  if (!$('#setup').hidden && !document.hidden) rosterView.draw(view, dt)
   if ($('#setup').hidden && !modal.open && !document.hidden) {
     clock += dt
     if (running) {

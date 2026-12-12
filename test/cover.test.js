@@ -44,7 +44,7 @@ test('a grazing corner blocks in either direction, a block past the target does 
   assert.ok(canSee(a, point(4, 0)))
 })
 
-test('hold cannot shoot through cover, then fires as soon as the lane clears', () => {
+test('hold cannot shoot through cover, then winds up when the lane clears', () => {
   const { game, a, b } = duel()
   command(game, 'hold')
   for (let i = 0; i < 120; i++) tick(game, 1 / 60, () => assert.fail('shot through cover'))
@@ -53,6 +53,10 @@ test('hold cannot shoot through cover, then fires as soon as the lane clears', (
   assert.ok(a.reload <= 0)
   a.z = b.z = 5
   tick(game, 1 / 60)
+  assert.equal(a.attack.target, b)
+  assert.equal(a.hp, a.max)
+  assert.equal(b.hp, b.max)
+  for (let i = 0; i < 30; i++) tick(game, 1 / 60)
   assert.ok(a.hp < a.max && b.hp < b.max)
 })
 
@@ -61,10 +65,17 @@ test('target moving behind cover in the firing tick cancels a ready shot', () =>
   Object.assign(a, { x: 10, z: 2.805 })
   Object.assign(b, { x: 2, z: 2.805, angle: -Math.PI / 2, speed: 2 })
   game.units = [b, a]
+  a.z = b.z = 5
+  command(game, 'hold')
+  for (let i = 0; i < 30; i++) tick(game, 1 / 60)
+  assert.equal(b.attack.target, a)
+  assert.equal(b.attack.struck, false)
+  a.z = b.z = 2.805
   command(game, 'rally', point(12, -6))
   assert.ok(canSee(a, b))
   tick(game, 1 / 60)
   assert.ok(!canSee(a, b))
+  assert.ok(b.attack.fade < 1)
   assert.equal(a.hp, a.max)
   assert.equal(b.hp, b.max)
 })
@@ -95,6 +106,8 @@ test('a clear enemy is attacked when the nearest target is hidden', () => {
   command(game, 'hold')
   tick(game, 1 / 60)
   assert.ok(distance(a, b) < distance(a, c))
+  assert.equal(a.attack.target, c)
+  for (let i = 0; i < 30; i++) tick(game, 1 / 60)
   assert.ok(c.hp < c.max)
   assert.equal(b.hp, b.max)
 })

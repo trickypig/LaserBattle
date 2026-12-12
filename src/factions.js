@@ -31,3 +31,15 @@ export const factions = {
 }
 
 export const types = Object.values(factions).flatMap((faction) => faction.roster)
+
+// The formation uses the first two slots for heavy units. Keep combat and
+// the team preview on the same profile as individual units gain new stats.
+const classes = [
+  { max: 110, damage: 4.5, reach: 6.4, speed: 2.28, interval: 1.08, windup: 0.35, recovery: 0.65 },
+  { max: 176, damage: 7, reach: 8.5, speed: 1.58, interval: 1.6, windup: 0.5, recovery: 1 },
+]
+
+export function unitProfile(faction, slot) {
+  const heavy = Number(slot < 2)
+  return { type: faction.roster[slot], heavy, ...classes[heavy] }
+}

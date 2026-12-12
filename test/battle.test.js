@@ -65,6 +65,24 @@ test('the AI can hack and the commander can counter it', () => {
   assert.equal(ally.team, 0)
 })
 
+test('hacking during windup cancels both sides of a pending exchange', () => {
+  const game = battle()
+  const a = game.units[0],
+    b = game.units[8]
+  game.units = [a, b]
+  Object.assign(a, { x: -2, z: 0, angle: -Math.PI / 2 })
+  Object.assign(b, { x: 2, z: 0, angle: Math.PI / 2 })
+  for (let i = 0; i < 30; i++) tick(game, 1 / 60)
+  assert.equal(a.attack.target, b)
+  assert.equal(b.attack.target, a)
+  assert.ok(hack(game, b))
+  assert.equal(b.attack, null)
+  for (let i = 0; i < 60; i++) tick(game, 1 / 60, () => assert.fail('fired after hack'))
+  assert.equal(a.attack, null)
+  assert.equal(a.hp, a.max)
+  assert.equal(b.hp, b.max)
+})
+
 test('hold stops the advance, rally moves the formation, hacking cancels focus fire', () => {
   const g = battle(),
     u = g.units[0]

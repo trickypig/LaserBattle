@@ -9,6 +9,11 @@ Choose Night Relay, Feral Circuit or Redline Legion, then select either of the
 other teams as your AI opponent. Each side fields two of each of its four
 robots. All teams share the same light and heavy stats for balanced matchups.
 
+Click a team card to inspect its four robots and compare their combat stats.
+**Cycle** plays idle, movement and attack in sequence. Choose **Idle**, **Move**
+or **Attack** to loop just that animation. Drag a robot or use the arrow keys
+while it has focus to rotate it. Double-click or press Home to reset its angle.
+
 Use Node.js 22.12+ and a WebGL 2 browser. Run `npm ci` and `npm run dev`, then open
 the local address printed by Vite. The game includes the fonts and animated models.
 Blender is only needed to regenerate the assets.
@@ -34,6 +39,12 @@ between its centre and its target's centre. A hovered or focused enemy shows
 Focus route robots around cover. Hold keeps them in place. Rally points on a
 barrier snap to open ground. Hacking works through barriers.
 
+Robots wind up before each attack (0.35 seconds for light units and 0.5 seconds
+for heavies). Laser fire and damage land on the animation's strike frame. If
+the target moves behind cover, leaves range or becomes friendly during the
+windup, the robot cancels the attack. Each attack deals damage once, including
+clips with multiple swings or bursts.
+
 The counts show how many robots each team currently controls. The bars show how
 much armour remains on each original roster. Destroy the opposing roster or
 have more armour left at the two-minute limit. Equal armour means a draw.
@@ -47,7 +58,7 @@ controls in `src/main.js`, and rendering in `src/renderer.js` and `src/arena.js`
 
 Every model is built procedurally by a Python script run in Blender 5, so any
 model can be rebuilt, restyled or re-rendered from source. To refresh all twelve
-browser models from the Walk, Hover and Slither scenes, run this from the repository root
+browser models from the Walk, Hover, Slither and Attack scenes, run this from the repository root
 in PowerShell.
 
 ```powershell
@@ -57,6 +68,9 @@ in PowerShell.
 The exporter simplifies the geometry and samples rigid part transforms into
 `public/units/*.bin`. It removes forward travel so the simulation can move each
 robot independently. The shader uses material slots to change lights during hacks.
+Each binary shares one mesh between the movement loop and the one-shot attack.
+The exporter reads the Strike timeline marker or the scripted impact frame for
+Feral Circuit. `src/attack.js` maps both parts of the clip to the gameplay clock.
 
 ## Art direction
 

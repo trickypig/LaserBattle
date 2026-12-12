@@ -10,7 +10,26 @@
     <section id="setup" aria-labelledby="team-title">
       <div class="hangar">
         <h2 id="team-title">Choose your team</h2>
+        <p class="preview-hint">Select a team to see its robots in action.</p>
         <div id="choices" role="group" aria-labelledby="team-title"></div>
+        <section id="roster" hidden aria-labelledby="roster-title">
+          <div class="roster-head">
+            <h3 id="roster-title" aria-live="polite"></h3>
+            <div id="clips" role="group" aria-label="Preview animation">
+              <button data-clip="auto" aria-pressed="true">Cycle</button>
+              <button data-clip="idle" aria-pressed="false">Idle</button>
+              <button data-clip="move" aria-pressed="false">Move</button>
+              <button data-clip="attack" aria-pressed="false">Attack</button>
+            </div>
+          </div>
+          <div id="lineup">
+            <canvas id="previews" aria-hidden="true"></canvas>
+          </div>
+          <p class="roster-note">
+            Drag a robot to rotate it. Teams field two of each model and share the same light and heavy
+            stats.
+          </p>
+        </section>
         <div class="match">
           <label for="opponent">AI opponent</label>
           <select id="opponent"></select>

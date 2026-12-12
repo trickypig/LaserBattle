@@ -1,4 +1,5 @@
-import { factions } from './factions.js'
+import { factions, unitProfile } from './factions.js'
+import { updateAttack } from './attack.js'
 import { canSee, distance, fitToField, waypoint } from './field.js'
 export { distance } from './field.js'
 
@@ -18,28 +19,23 @@ const formation = [
 ]
 
 function recruit(home, faction, [col, z, slot], index) {
-  const heavy = Number(slot < 2)
+  const profile = unitProfile(faction, slot)
   const x = home ? col : -col
-  const max = heavy ? 176 : 110
   return {
+    ...profile,
     home,
     team: home,
     index,
     x,
     z,
     start: { x, z },
-    heavy,
-    hp: max,
-    max,
-    type: faction.roster[slot],
-    reach: heavy ? 8.5 : 6.4,
-    speed: heavy ? 1.58 : 2.28,
+    hp: profile.max,
     reload: (index * 0.19) % 1,
     until: 0,
     angle: (home ? 1 : -1) * 2.03,
     moving: false,
     hit: 0,
-    fired: 0,
+    attack: null,
   }
 }
 
@@ -70,6 +66,7 @@ export function hack(game, unit, side = 0) {
   if (!unit || unit.team === side || unit.hp <= 0 || game.time < (side ? game.enemyHack : game.nextHack))
     return false
   unit.team = side
+  unit.attack = null
   unit.until = unit.home === side ? 0 : game.time + HACK_TIME
   unit.reload = 0
   if (side) game.enemyHack = game.time + 25
@@ -149,6 +146,7 @@ export function tick(game, dt, emit = () => {}) {
   for (const u of live) {
     if (u.until && game.time >= u.until) {
       u.team = u.home
+      u.attack = null
       u.until = 0
       emit('restore', u)
     }
@@ -162,7 +160,6 @@ export function tick(game, dt, emit = () => {}) {
   for (const u of live) {
     u.moving = false
     u.hit = Math.max(0, u.hit - dt)
-    u.fired = Math.max(0, u.fired - dt)
     u.reload -= dt
     const enemy = targetFor(u, live, null, true)
     if (enemy) destinations.set(u, move(u, game, enemy, dt))
@@ -171,22 +168,25 @@ export function tick(game, dt, emit = () => {}) {
   // Check the final positions of both endpoints, including crowd displacement.
   const hits = []
   for (const u of live) {
-    const aim = targetFor(u, live, u.team ? null : game.focus)
-    if (!aim) continue
+    // Track one target during windup instead of switching between nearby units.
+    const locked = u.attack?.target
+    const focus = !u.team && game.focus
+    const aim = targetFor(u, live, focus || (!u.attack?.struck && locked))
+    if (!aim) {
+      updateAttack(u, null, dt)
+      continue
+    }
     const firing = distance(u, aim) <= u.reach && canSee(u, aim)
     const face = firing ? aim : (destinations.get(u) ?? aim)
     const angle = Math.atan2(u.x - face.x, u.z - face.z) - u.angle
     u.angle += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 9)
-    if (firing && u.reload <= 0 && Math.cos(angle) > 0.82) {
-      u.reload = u.heavy ? 1.6 : 1.08
-      u.fired = 0.18
-      hits.push([u, aim])
-    }
+    const target = firing && Math.cos(angle) > 0.82 ? aim : null
+    if (updateAttack(u, target, dt)) hits.push([u, target])
   }
   // Resolve volleys together so iteration order confers no first-shot advantage.
   for (const [u, v] of hits) {
     const guarded = !v.team && game.mode === 'hold'
-    v.hp -= (u.heavy ? 7 : 4.5) * (guarded ? 0.74 : 1)
+    v.hp -= u.damage * (guarded ? 0.74 : 1)
     v.hit = 0.15
     emit('beam', u, v)
   }
