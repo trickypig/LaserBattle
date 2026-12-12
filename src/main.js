@@ -6,7 +6,7 @@ import { factions } from './factions.js'
 import { createRoster } from './roster.js'
 import night from '../Models/stalker/Stalker.png'
 import feral from '../Models/trihorn/Trihorn.png'
-import redline from '../Models/bastion/Bastion.png'
+import redline from '../Models/bastion/Bastion-card.png'
 
 const $ = (s) => document.querySelector(s)
 const field = $('#field'),
