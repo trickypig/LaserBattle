@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { battle, command, cancelOrder, hack, tick } from '../src/battle.js'
 import { canWalk, canSee, distance } from '../src/field.js'
 import { commanderView } from '../src/commander-view.js'
-import { durations, RUN_SPEED } from '../src/commander.js'
+import { clickOrder, durations, RUN_SPEED } from '../src/commander.js'
 
 const dt = 1 / 60
 function fixture() {
@@ -19,6 +19,51 @@ function fixture() {
   command(g, 'hold')
   return { g, h, target }
 }
+
+test('only unoccupied ground sends the Hacker on a free move', () => {
+  const { g, target } = fixture()
+  assert.equal(clickOrder(null, null), 'move')
+  assert.equal(clickOrder(null, g.units[0]), null)
+  assert.equal(clickOrder(null, target), 'focus')
+  assert.equal(clickOrder('rally', null), 'rally')
+  assert.equal(clickOrder('hack', target), 'hack')
+  assert.equal(clickOrder('hack', null), null)
+  assert.equal(clickOrder('focus', null), null)
+})
+
+test('moving the Hacker routes around cover and leaves the active rally in place', () => {
+  const { g, h } = fixture()
+  command(g, 'rally', { x: h.x, z: h.z })
+  for (let i = 0; i < 120; i++) tick(g, dt)
+  const rally = g.rally
+  assert.ok(rally)
+  const dest = { x: 14, z: 0 }
+  command(g, 'move', dest)
+  for (let i = 0; i < 600 && h.task; i++) {
+    const from = { x: h.x, z: h.z }
+    tick(g, dt)
+    assert.ok(canWalk(from, h))
+    assert.ok(distance(from, h) <= RUN_SPEED * dt + 1e-6)
+    assert.equal(g.mode, 'rally')
+    assert.equal(g.rally, rally)
+  }
+  assert.equal(h.task, null)
+  assert.ok(distance(h, dest) < 1e-6)
+})
+
+test('a new destination replaces a pending hack without spending its cooldown', () => {
+  const { g, h, target } = fixture()
+  hack(g, target)
+  tick(g, dt)
+  command(g, 'move', { x: -6, z: 0 })
+  const destination = h.task.target
+  assert.ok(canWalk(destination, destination))
+  for (let i = 0; i < 300 && h.task; i++) tick(g, dt)
+  assert.ok(distance(h, destination) < 1e-6)
+  assert.equal(g.mode, 'hold')
+  assert.equal(g.nextHack, 0)
+  assert.equal(target.team, 1)
+})
 
 test('hackers never enter robot combat, even in the middle of a beam', () => {
   const { g, h, target } = fixture()

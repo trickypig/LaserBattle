@@ -1,7 +1,7 @@
 import './style.css'
 import './setup.css'
 import { battle, cancelOrder, command, hack, tick } from './battle.js'
-import { durations } from './commander.js'
+import { clickOrder, durations } from './commander.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
 import { createRoster } from './roster.js'
@@ -107,7 +107,7 @@ const activity = {
   plant: 'Planting device',
 }
 function taskText(task) {
-  const name = task.target.type ?? 'rally point'
+  const name = task.target.type ?? (task.mode === 'move' ? 'destination' : 'rally point')
   const action = !running
     ? 'Queued'
     : task.phase === 'run'
@@ -165,21 +165,24 @@ orders.forEach((btn) => {
   btn.onpointerleave = () => (hint = null)
 })
 field.onpointermove = (e) => {
-  if (view && game) hover = view.pick(game, e.clientX, e.clientY)
+  if (!view || !game) return
+  const unit = view.pick(game, e.clientX, e.clientY, !!pending)
+  hover = unit?.team ? unit : null
 }
 field.onpointerleave = () => (hover = null)
 field.onclick = (e) => {
   if (!view || modal.open) return
-  const unit = view.pick(game, e.clientX, e.clientY)
-  if (pending === 'hack') {
+  const unit = view.pick(game, e.clientX, e.clientY, !!pending)
+  const mode = clickOrder(pending, unit)
+  if (mode === 'hack') {
     if (!hack(game, unit)) return
     tone(390, 560)
-  } else if (pending === 'rally') {
+  } else if (mode === 'rally' || mode === 'move') {
     const p = view.point(e.clientX, e.clientY)
     if (!p) return
-    command(game, 'rally', p)
-    tone(500, 780)
-  } else if (unit) {
+    command(game, mode, p)
+    tone(500, mode === 'move' ? 600 : 780)
+  } else if (mode === 'focus') {
     command(game, 'focus', unit)
     tone(520, 620)
   } else return

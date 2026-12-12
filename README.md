@@ -34,6 +34,7 @@ menu or after a match to return to the selection screen.
 
 | Key | Order | Effect |
 |---|---|---|
+| Click empty ground | Move Hacker | Run to that spot without changing the army's current order |
 | 1 | Advance | Close on nearby opponents |
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
 | 3 | Rally | Run to the selected spot and deploy a satellite dish to call the formation |

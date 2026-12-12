@@ -71,7 +71,7 @@ export function cancelOrder(game) {
 export function command(game, mode, target) {
   if (game.winner !== null) return false
   if (mode === 'focus' && !game.units.includes(target)) return false
-  if (mode === 'focus' || mode === 'rally')
+  if (mode === 'focus' || mode === 'rally' || mode === 'move')
     return dispatch(game.hackers[0], mode, target)
   cancelOrder(game)
   setOrder(game, mode)

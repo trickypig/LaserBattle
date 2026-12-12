@@ -411,11 +411,11 @@ export async function createView(canvas) {
     if (p && Math.abs(p.x) <= field.width / 2 && Math.abs(p.z) <= field.depth / 2)
       return { x: p.x, z: p.z }
   }
-  function pick(game, x, y) {
+  function pick(game, x, y, enemiesOnly = true) {
     let best = 1,
       unit = null
     game.units.forEach((u) => {
-      if (u.hp <= 0 || !u.team) return
+      if (u.hp <= 0 || (enemiesOnly && !u.team)) return
       const bottom = project(u.x, 0, u.z),
         top = project(u.x, heights[u.type], u.z)
       const height = bottom.y - top.y
@@ -472,7 +472,7 @@ export async function createView(canvas) {
     destination.visible = !!task
     if (task) {
       destination.position.set(task.target.x, 0.055, task.target.z)
-      destination.scale.setScalar((task.mode === 'rally' ? 4 : 7) + 0.4 * Math.sin(t * 6))
+      destination.scale.setScalar((task.target.type ? 7 : 4) + 0.4 * Math.sin(t * 6))
     }
     game.units.forEach((u, i) => {
       const { bot, ring, bar } = models[i]

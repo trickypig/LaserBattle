@@ -9,13 +9,22 @@ export function commander(team) {
 export const RUN_SPEED = 6.5
 export const durations = { deploy: 40 / 24, plant: 26 / 24, throw: 0.4, flight: 0.45 }
 const actions = {
+  move: { range: 0 },
   rally: { range: 0.6, phase: 'deploy' },
   focus: { range: 5, phase: 'throw' },
   hack: { range: 1.35, phase: 'plant' },
 }
 
+export function clickOrder(pending, unit) {
+  if (pending === 'rally') return 'rally'
+  if (unit) return unit.team ? pending || 'focus' : null
+  return pending ? null : 'move'
+}
+
+const groundOrder = (mode) => mode === 'move' || mode === 'rally'
+
 export function dispatch(hacker, mode, target) {
-  if (mode === 'rally') target = fitToField({ x: target.x, z: target.z })
+  if (groundOrder(mode)) target = fitToField({ x: target.x, z: target.z })
   else if (!target || target.hp <= 0 || target.team === hacker.team) return false
   if (hacker.task?.mode === mode && hacker.task.target === target) return true
   hacker.task = { mode, target, phase: 'run', elapsed: 0 }
@@ -33,7 +42,7 @@ export function advanceTask(hacker, dt) {
   const task = hacker.task
   const { mode, target } = task
   const { range, phase } = actions[mode]
-  if (mode !== 'rally' && (target.hp <= 0 || target.team === hacker.team)) {
+  if (!groundOrder(mode) && (target.hp <= 0 || target.team === hacker.team)) {
     hacker.task = null
     return 'lost'
   }
@@ -49,6 +58,11 @@ export function advanceTask(hacker, dt) {
     }
     if (!direct || distance(hacker, target) > range + 1e-6) {
       transition(task, 'run')
+      return
+    }
+    // Repositioning ends here, without sending a new order to the robots.
+    if (mode === 'move') {
+      hacker.task = null
       return
     }
     if (task.phase === 'run') transition(task, phase)
