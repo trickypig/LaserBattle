@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>LaserBattle · Hacker preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #050a17; overflow: hidden; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #hud {
+        position: fixed; left: 16px; bottom: 14px; color: #cfd8e8;
+        font: 13px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 1px 2px #000;
+        white-space: pre; pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">Loading…</div>
+    <script type="module" src="/src/hacker-preview.js"></script>
+  </body>
+</html>
