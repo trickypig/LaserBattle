@@ -37,7 +37,7 @@ menu or after a match to return to the selection screen.
 | W / S | Drive Hacker | Move forward or backward along your facing in either view |
 | A / D | Turn Hacker | Turn left or right. The Hacker camera turns with you |
 | Click empty ground | Move Hacker | Run to that spot without changing the army's current order |
-| 1 | Advance | Close on nearby opponents |
+| 1 | Advance | Frontline robots close in, ranged support seeks clear firing lanes, and flankers approach from the wings |
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
 | 3 | Rally | Run to the selected spot and deploy a satellite dish to call the formation |
 | 4 | Focus | Close to within five units and toss a homing beacon onto an enemy. Clicking an enemy directly also works |

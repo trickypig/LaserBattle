@@ -1,4 +1,5 @@
 import { factions, unitProfile } from './factions.js'
+import { firingPosition } from './positioning.js'
 import { updateAttack } from './attack.js'
 import { commander, dispatch, advanceTask, steer } from './commander.js'
 import { canSee, distance, fitToField, waypoint } from './field.js'
@@ -130,8 +131,9 @@ function targetFor(u, live, focus, pursuing = false) {
     // Fire on a clear target before chasing one behind cover.
     if (v === focus && visible && d <= u.reach) return v
     // Avoid diverting the whole formation to chase a temporarily stolen ally.
+    const flankPreference = pursuing && u.positioning === 'flank' && v.positioning === 'support' ? 4 : 0
     const priority =
-      d + (v.until ? (pursuing ? 100 : 5) : 0) + (visible ? 0 : 3) + (visible && d <= u.reach ? 0 : 16)
+      d - flankPreference + (v.until ? (pursuing ? 100 : 5) : 0) + (visible ? 0 : 3) + (visible && d <= u.reach ? 0 : 16)
     if (priority < best) {
       best = priority
       enemy = v
@@ -140,11 +142,11 @@ function targetFor(u, live, focus, pursuing = false) {
   return enemy
 }
 
-function move(u, game, enemy, dt) {
+function move(u, game, enemy, dt, live) {
   const mode = u.team ? 'advance' : game.mode
   if (mode === 'hold' || !u.speed) return
   const rally = mode === 'rally' && !u.until
-  const goal = rally
+  let goal = rally
     ? fitToField({
         x: game.rally.x + (u.start.x + formationCenter) * 0.76,
         z: game.rally.z + u.start.z * 0.6,
@@ -152,7 +154,22 @@ function move(u, game, enemy, dt) {
     : mode === 'focus'
       ? game.focus
       : enemy
-  const stop = rally ? 0.1 : u.reach - 0.55
+  let stop = rally ? 0.1 : u.reach - 0.55
+  if (mode === 'advance') {
+    // Plan less often than movement so a moving target does not cause indecision at cover.
+    const plan = u.positionPlan
+    if (!plan || plan.enemy !== enemy || plan.team !== u.team || plan.until <= game.time) {
+      u.positionPlan = {
+        point: firingPosition(u, enemy, live),
+        enemy, team: u.team, until: game.time + 0.65,
+      }
+    }
+    if (u.positionPlan.point === null) return
+    if (u.positionPlan.point) {
+      goal = u.positionPlan.point
+      stop = 0.15
+    }
+  }
   const remaining = distance(u, goal)
   if (remaining <= stop && canSee(u, goal)) return
   const next = waypoint(u, goal)
@@ -205,7 +222,7 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
     u.hit = Math.max(0, u.hit - dt)
     u.reload -= dt
     const enemy = targetFor(u, live, null, true)
-    if (enemy) destinations.set(u, move(u, game, enemy, dt))
+    if (enemy) destinations.set(u, move(u, game, enemy, dt, live))
   }
   separate(live)
   // Check the final positions of both endpoints, including crowd displacement.
