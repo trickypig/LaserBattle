@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { battle, command, hack, tick, HACK_TIME, COOLDOWN, LIMIT } from '../src/battle.js'
+import { factions, types } from '../src/factions.js'
+
+function play(g, seconds, event) {
+  for (let i = 0; i < seconds * 60 && g.winner === null; i++) tick(g, 1 / 60, event)
+}
+
+test('each faction can command its full roster against either opponent', () => {
+  assert.equal(new Set(types).size, 12)
+  for (const player of Object.keys(factions))
+    for (const enemy of Object.keys(factions)) {
+      if (player === enemy) {
+        assert.throws(() => battle(player, enemy))
+        continue
+      }
+      const game = battle(player, enemy)
+      assert.deepEqual(game.sides, [factions[player], factions[enemy]])
+      game.sides.forEach((side, i) => {
+        const team = game.units.filter((u) => u.team === i)
+        assert.equal(team.length, 8)
+        for (const type of side.roster) assert.equal(team.filter((u) => u.type === type).length, 2)
+      })
+      const unit = game.units[8]
+      assert.ok(hack(game, unit))
+      assert.equal(game.sides[unit.team], factions[player])
+      play(game, HACK_TIME + 0.5)
+      assert.equal(game.sides[unit.team], factions[enemy])
+      play(game, LIMIT)
+      assert.notEqual(game.winner, null)
+    }
+})
+
+test('hack changes allegiance and targets, expires, then recharges', () => {
+  const g = battle(),
+    bot = g.units[8]
+  assert.equal(hack(g, g.units[0]), false)
+  assert.equal(hack(g, bot), true)
+  assert.equal(bot.type, 'bastion')
+  assert.equal(bot.team, 0)
+  let shots = 0
+  play(g, HACK_TIME - 0.5, (type, u, v) => {
+    if (type === 'beam' && u === bot) {
+      assert.equal(v.home, 1)
+      shots++
+    }
+  })
+  assert.ok(shots > 0)
+  play(g, 1)
+  assert.equal(bot.team, 1)
+  assert.equal(bot.until, 0)
+  assert.equal(hack(g, g.units[9]), false)
+  play(g, COOLDOWN - HACK_TIME)
+  assert.equal(hack(g, g.units[9]), true)
+})
+
+test('the AI can hack and the commander can counter it', () => {
+  const g = battle()
+  play(g, 15)
+  const ally = g.units.find((u) => u.home === 0 && u.team === 1)
+  assert.ok(ally)
+  assert.ok(hack(g, ally))
+  assert.equal(ally.until, 0)
+  assert.equal(ally.team, 0)
+})
+
+test('hold stops the advance, rally moves the formation, hacking cancels focus fire', () => {
+  const g = battle(),
+    u = g.units[0]
+  command(g, 'hold')
+  play(g, 1)
+  assert.equal(u.x, u.start.x)
+  command(g, 'rally', { x: -2, z: 1 })
+  play(g, 1)
+  assert.ok(u.x > u.start.x)
+  const target = g.units[13]
+  command(g, 'focus', target)
+  assert.ok(hack(g, target))
+  assert.equal(g.focus, null)
+  assert.equal(g.mode, 'advance')
+})
+
+test('borrowing the last opponent does not end a match', () => {
+  const g = battle()
+  g.units.slice(9).forEach((u) => (u.hp = 0))
+  assert.ok(hack(g, g.units[8]))
+  play(g, 2)
+  assert.equal(g.winner, null)
+  g.units[8].hp = 0
+  tick(g, 1 / 60)
+  assert.equal(g.winner, 0)
+})
+
+test('time limit compares surviving original armor, including borrowed units', () => {
+  const g = battle()
+  g.time = LIMIT - 0.01
+  g.enemyHack = Infinity
+  g.units[0].hp -= 1
+  hack(g, g.units[8])
+  for (const u of g.units) u.reload = 1
+  tick(g, 1 / 60)
+  assert.equal(g.winner, 1)
+})
+
+test('an unattended match ends and well-timed hacks change the outcome', () => {
+  const g = battle(),
+    player = battle()
+  play(g, LIMIT)
+  assert.equal(g.winner, 1)
+  for (let i = 0; i < LIMIT && player.winner === null; i++) {
+    hack(
+      player,
+      player.units.find((u) => u.team && u.hp > 0),
+    )
+    play(player, 1)
+  }
+  assert.equal(player.winner, 0)
+})

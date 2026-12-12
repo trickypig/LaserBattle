@@ -1,0 +1,249 @@
+.selecting :is(#score, nav, main, #field, #markers),
+.selecting:after {
+  display: none;
+}
+.selecting header {
+  z-index: 3;
+}
+#setup:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  overflow: auto;
+  padding: 80px 4vw 54px;
+  background:
+    radial-gradient(
+      ellipse at 50% 64%,
+      color-mix(in srgb, var(--chosen) 10%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(160deg, #091227, #040714 60%, #0b1125);
+}
+#setup::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#749aff16 1px, transparent 1px),
+    linear-gradient(90deg, #749aff16 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: linear-gradient(transparent, #0008 30%, #000 64%, transparent);
+}
+.hangar {
+  position: relative;
+  width: min(100%, 1250px, 155vh);
+  text-align: center;
+}
+#team-title {
+  font-size: clamp(28px, 3.25vw, 58px);
+  text-transform: uppercase;
+  transform: skew(-7deg);
+  letter-spacing: -0.035em;
+  margin: 0 0 clamp(26px, 5vh, 66px);
+  text-shadow: 0 2px 26px #9fc6ff30;
+}
+#choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(10px, 1.45vw, 28px);
+}
+#choices button {
+  --soft: color-mix(in srgb, var(--team) 40%, #10192d);
+  display: block;
+  position: relative;
+  text-align: left;
+  padding: 0;
+  color: var(--team);
+  border: 2px solid var(--soft);
+  border-radius: 10px;
+  background: #070d19;
+  overflow: hidden;
+  transition:
+    transform 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+#choices button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--team);
+  transform: translateY(-5px);
+}
+#choices [aria-pressed='true'] {
+  box-shadow: 0 0 30px color-mix(in srgb, var(--team) 23%, transparent);
+}
+#choices button:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--team) 9%, transparent), transparent 40%);
+}
+#choices img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.15;
+  object-fit: cover;
+  object-position: center;
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+#choices .crest,
+#choices .check {
+  position: absolute;
+  top: 5%;
+  width: 10%;
+  filter: drop-shadow(0 0 8px var(--soft));
+}
+#choices .crest {
+  left: 5%;
+  fill: currentColor;
+  stroke: none;
+}
+#choices .check {
+  right: 5%;
+  background: var(--team);
+  color: #03111b;
+  border-radius: 50%;
+  stroke-width: 3;
+  width: 7%;
+}
+#choices [aria-pressed='false'] .check {
+  display: none;
+}
+.identity {
+  display: block;
+  padding: 0 6% 7%;
+  color: #cedbf1;
+  font-size: clamp(14px, 1.2vw, 20px);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.identity strong {
+  display: block;
+  color: var(--team);
+  font: 900 clamp(17px, 1.78vw, 30px) var(--display);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+.match {
+  margin: clamp(24px, 5vh, 62px) auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.match label {
+  font-size: 20px;
+  color: #c7d3eb;
+}
+.match select,
+.match button {
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.match select {
+  font:
+    700 19px Rajdhani,
+    sans-serif;
+  color: #f3f8ff;
+  background: #0f1a30;
+  border: 1px solid #526680;
+}
+#deploy {
+  min-width: 205px;
+  background: var(--chosen);
+  color: #03111b;
+  font: 900 15px var(--display);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--chosen) 18%, transparent);
+}
+#deploy:not(:disabled):after {
+  content: '';
+  margin-left: 18px;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border-top: 3px solid;
+  border-right: 3px solid;
+}
+#deploy:hover {
+  filter: brightness(1.18);
+}
+#load-error:not(:empty) {
+  margin-top: 20px;
+}
+#reselect {
+  width: 100%;
+  margin-top: 10px;
+  height: 42px;
+  border-radius: 4px;
+}
+@media (max-width: 760px) {
+  .selecting header {
+    padding: 14px 5%;
+    background: #070e1f;
+  }
+  .selecting h1 {
+    font-size: 15px;
+  }
+  #setup:not([hidden]) {
+    padding: 68px 4vw 26px;
+  }
+  .hangar {
+    width: min(100%, 510px);
+  }
+  #choices {
+    grid-template-columns: 1fr;
+  }
+  #choices button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  #choices img {
+    width: 38%;
+    aspect-ratio: 1.23;
+    mask-image: linear-gradient(to right, #000 75%, transparent);
+  }
+  #choices .crest {
+    display: none;
+  }
+  #choices .check {
+    width: 19px;
+    top: 7px;
+    right: 7px;
+  }
+  .identity {
+    padding: 10px 20px 10px 3%;
+    font-size: 14px;
+  }
+  .identity strong {
+    font-size: clamp(14px, 4vw, 20px);
+    margin-bottom: 5px;
+  }
+  #team-title {
+    font-size: clamp(20px, 6vw, 30px);
+    margin-bottom: 21px;
+  }
+  .match {
+    gap: 10px;
+  }
+  .match select {
+    flex: 1;
+    height: 42px;
+  }
+  #deploy {
+    width: 100%;
+    height: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #choices button {
+    transition: none;
+  }
+}

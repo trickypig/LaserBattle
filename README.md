@@ -3,9 +3,60 @@
 A web-based laser-combat game between teams of robots. Each team is a faction with its
 own colours and its own silhouettes, but all teams belong to one shared world.
 
-This repository currently holds the **robot model and concept-art pipeline**. Every
-model is built procedurally by a Python script run in Blender 5, so any model can be
-rebuilt, restyled or re-rendered from source.
+## Play the prototype
+
+Choose Night Relay, Feral Circuit or Redline Legion, then select either of the
+other teams as your AI opponent. Each side fields two of each of its four
+robots. All teams share the same light and heavy stats for balanced matchups.
+
+Use Node.js 22.12+ and a WebGL 2 browser. Run `npm ci` and `npm run dev`, then open
+the local address printed by Vite. The game includes the fonts and animated models.
+Blender is only needed to regenerate the assets.
+
+Click **Deploy team** to see the matchup. You command the army on the left.
+Pick an opening order and click **Start battle** or press Space. Your robots
+move and fire automatically. Use **Change teams** before battle, in the pause
+menu or after a match to return to the selection screen.
+
+| Key | Order | Effect |
+|---|---|---|
+| 1 | Advance | Close on nearby opponents |
+| 2 | Hold | Stand ground and reduce incoming damage by 26% |
+| 3 | Rally | Select a point to move the formation there |
+| 4 | Focus | Select an enemy robot to prioritise it. Clicking an enemy directly also works |
+| H | Hack | Select an enemy robot to borrow it for nine seconds or reclaim a stolen ally. Recharges in 16 seconds |
+| Esc | Cancel or pause | Cancel target selection, otherwise open the pause menu |
+
+The 56 × 34 deck has six amber barricades. These block movement and laser fire
+for all robots, including Dragonflies. Each attacker needs an unobstructed line
+between its centre and its target's centre. A hovered or focused enemy shows
+**In cover** when every friendly robot in range has a blocked shot. Advance and
+Focus route robots around cover. Hold keeps them in place. Rally points on a
+barrier snap to open ground. Hacking works through barriers.
+
+The counts show how many robots each team currently controls. The bars show how
+much armour remains on each original roster. Destroy the opposing roster or
+have more armour left at the two-minute limit. Equal armour means a draw.
+
+Run `npm test` to check the simulation and `npm run build` to create the static
+site in `dist/`. Serve that folder over HTTP. Team rosters and colours are in
+`src/factions.js`, game rules in `src/battle.js`, cover and navigation in `src/field.js`,
+controls in `src/main.js`, and rendering in `src/renderer.js` and `src/arena.js`.
+
+## Robot model and concept-art pipeline
+
+Every model is built procedurally by a Python script run in Blender 5, so any
+model can be rebuilt, restyled or re-rendered from source. To refresh all twelve
+browser models from the Walk, Hover and Slither scenes, run this from the repository root
+in PowerShell.
+
+```powershell
+& "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/export_units.py
+```
+
+The exporter simplifies the geometry and samples rigid part transforms into
+`public/units/*.bin`. It removes forward travel so the simulation can move each
+robot independently. The shader uses material slots to change lights during hacks.
 
 ## Art direction
 
@@ -203,7 +254,6 @@ changes teams, and update the tables above.
 
 ## Open questions
 
-- Gameplay rules, team sizes and unit stats are not defined in this repo yet.
 - Some existing units don't fully match their team theme yet:
   - **Viper** moved from Night Relay to Feral Circuit, since a snake is reptilian.
     Its build now defaults to the Feral palette. The earlier Night Relay stills are

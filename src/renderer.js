@@ -1,0 +1,458 @@
+import * as T from 'three'
+import { arena, barricades } from './arena.js'
+import { field, canSee, distance } from './field.js'
+import { types } from './factions.js'
+
+const paint = (c) => new T.Color(c).convertLinearToSRGB()
+const sizes = {
+  stalker: 0.69,
+  mantis: 0.71,
+  bastion: 0.74,
+  enforcer: 0.76,
+  reaper: 0.79,
+  cyclops: 0.69,
+  raptor: 0.53,
+  trihorn: 0.59,
+  stegosaur: 0.54,
+  viper: 0.46,
+  centipede: 0.57,
+  dragonfly: 0.44,
+}
+const heights = {
+  stalker: 2.8,
+  mantis: 3,
+  bastion: 3.6,
+  enforcer: 3.1,
+  reaper: 3.2,
+  cyclops: 3.55,
+  raptor: 2.1,
+  trihorn: 2.1,
+  stegosaur: 2.15,
+  viper: 1.6,
+  centipede: 0.8,
+  dragonfly: 2.65,
+}
+
+async function loadUnit(type) {
+  const response = await fetch(import.meta.env.BASE_URL + 'units/' + type + '.bin')
+  if (!response.ok) throw Error('Missing ' + type)
+  const file = await response.arrayBuffer()
+  const [count, indices, bones, frames] = new Uint32Array(file, 0, 4)
+  const data = new Float32Array(file, 16, bones * frames * 16)
+  const vertices = new T.InterleavedBuffer(new Float32Array(file, 16 + data.byteLength, count * 5), 5)
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.InterleavedBufferAttribute(vertices, 3, 0))
+  geo.setAttribute('slot', new T.InterleavedBufferAttribute(vertices, 1, 3))
+  geo.setAttribute('bone', new T.InterleavedBufferAttribute(vertices, 1, 4))
+  geo.setIndex(new T.BufferAttribute(new Uint16Array(file, file.byteLength - indices * 2), 1))
+  geo.computeBoundingBox()
+  // One texel row per rigid transform. Even the 97-part Centipede fits without
+  // exhausting vertex uniforms on mobile GPUs.
+  const poses = new T.DataTexture(data, 4, bones * frames, T.RGBAFormat, T.FloatType)
+  poses.needsUpdate = true
+  return { geo, poses, bones, frames }
+}
+
+function robot(unit, asset, faction, teams, accents) {
+  const { geo, bones, poses, frames } = asset
+  const material = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      poses: { value: poses },
+      rows: { value: new T.Vector3() },
+      armor: { value: paint(faction.armor) },
+      trim: { value: paint(faction.trim) },
+      team: { value: teams[unit.team] },
+      accent: { value: accents[unit.team] },
+      flash: { value: 0 },
+      home: { value: unit.home },
+    },
+    vertexShader: `
+      attribute float slot,bone;
+      uniform highp sampler2D poses;
+      uniform vec3 rows;
+      vec4 pose(float first) {
+        int row=int(first+bone);
+        mat4 transform=mat4(texelFetch(poses,ivec2(0,row),0),texelFetch(poses,ivec2(1,row),0),
+                            texelFetch(poses,ivec2(2,row),0),texelFetch(poses,ivec2(3,row),0));
+        return transform*vec4(position,1.);
+      }
+      varying float mat;
+      varying vec3 world;
+      void main(){
+        mat=slot;
+        world=(modelMatrix*mix(pose(rows.x),pose(rows.y),rows.z)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 team,accent,armor,trim;
+      uniform float flash,home;
+      varying float mat;
+      varying vec3 world;
+      void main(){
+        vec3 N=normalize(cross(dFdx(world),dFdy(world)));
+        vec3 V=normalize(cameraPosition-world);
+        float edge=pow(1.-abs(dot(N,V)),2.);
+        vec3 R=reflect(-V,N);
+        float key=max(0.,dot(N,normalize(vec3(-.3,1.,.48))));
+        vec3 metal=armor;
+        if(mat>.5) metal*=1.62;
+        if(mat>1.5) metal=trim;
+        if(mat>2.5) metal=vec3(.052,.054,.09);
+        vec3 light=metal*(.38+.84*key)+team*(.035+.54*edge+.23*max(0.,-N.y));
+        light+=vec3(.65,.73,1.)*pow(max(R.y,0.),18.)*.74;
+        light+=team*pow(max(0.,dot(N,normalize(vec3(1.-2.*home,.35,-.5)))),5.)*.49;
+        if(mat>3.5) light=team*1.15+vec3(.08);
+        if(mat>4.5) light=accent;
+        if(mat>5.5) light=mix(accent,vec3(1.),.53);
+        gl_FragColor=vec4(light+flash*vec3(.7,.75,.8),1.);
+      }`,
+  })
+  const mesh = new T.Mesh(geo, material)
+  mesh.scale.setScalar(sizes[unit.type])
+  let phase = unit.index * 0.13
+  return {
+    mesh,
+    update(u, dt, t) {
+      if (u.type === 'dragonfly') phase += dt / 3
+      else if (u.moving) phase += dt * (u.heavy ? 0.96 : 1.4)
+      const f = (phase % 1) * frames,
+        frame = Math.floor(f)
+      material.uniforms.rows.value.set(frame * bones, ((frame + 1) % frames) * bones, f % 1)
+      material.uniforms.team.value = teams[u.team]
+      material.uniforms.accent.value = accents[u.team]
+      material.uniforms.flash.value = u.hit * 4
+      mesh.position.set(u.x, 0.025 + 0.025 * Math.sin(t * 3 + u.index), u.z)
+      mesh.rotation.set(-u.fired * 0.29, u.angle, 0, 'YXZ')
+      if (u.type === 'dragonfly') mesh.position.y += 1.1
+      if (u.type === 'viper') mesh.translateZ(-0.85)
+    },
+  }
+}
+
+function pad() {
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.ShaderMaterial({
+      uniforms: { color: { value: new T.Color() }, selected: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      vertexShader:
+        'varying vec2 v; void main(){v=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `
+      varying vec2 v;
+      uniform vec3 color;
+      uniform float selected;
+      void main(){
+        float r=length(v), a=atan(v.y,v.x);
+        float band=abs(r-.298);
+        float arc=step(.17,fract(a*1.273+.5));
+        float glow=.56*exp(-band*47.)+.23*exp(-r*4.);
+        float line=(1.-smoothstep(.002,.009,band))*arc;
+        float mask=1.-smoothstep(.28,.49,r);
+        float outer=selected*(1.-smoothstep(.004,.012,abs(r-.37)))*step(.5,sin(4.*a));
+        gl_FragColor=vec4(color*(glow+line)+outer,mask*(.88-.43*smoothstep(.16,.28,r))+line+outer);
+      }`,
+    }),
+  )
+  mesh.rotation.x = -Math.PI / 2
+  return mesh
+}
+
+// Extract bright pixels at half resolution, then spread them with two separable blurs.
+function post(renderer) {
+  const target = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const src = new T.WebGLRenderTarget(1, 1),
+    a = target(),
+    b = target(),
+    c = target(),
+    d = target()
+  const camera = new T.Camera()
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2))
+  quad.frustumCulled = false
+  const pass = (map, body) =>
+    new T.ShaderMaterial({
+      uniforms: {
+        map: { value: map.texture },
+        stepUV: { value: new T.Vector2() },
+        small: { value: b.texture },
+        big: { value: d.texture },
+      },
+      vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:
+        'uniform sampler2D map,small,big;uniform vec2 stepUV;varying vec2 v;void main(){' + body + '}',
+    })
+  const blur = (map, cut) =>
+    pass(
+      map,
+      `
+    vec3 sum=vec3(0.);
+    for(int i=-5;i<=5;i++){
+      float f=float(i);
+      vec3 col=texture2D(map,v+f*stepUV).rgb;
+      ${cut ? 'col*=smoothstep(.44,.94,max(max(col.r,col.g),col.b));' : ''}
+      sum+=col*exp(-f*f*.105)*.185;
+    }
+    gl_FragColor=vec4(sum,1.);`,
+    )
+  const passes = [
+    blur(src, true),
+    blur(a),
+    blur(b),
+    blur(c),
+    pass(
+      src,
+      `
+    vec3 col=texture2D(map,v).rgb+texture2D(small,v).rgb*.84+texture2D(big,v).rgb*1.12;
+    gl_FragColor=vec4(col*(1.05-.64*dot(v-.5,v-.5)),1.);`,
+    ),
+  ]
+  return {
+    src,
+    resize(w, h) {
+      src.setSize(w, h)
+      for (const rt of [a, b]) rt.setSize(w >> 1, h >> 1)
+      for (const rt of [c, d]) rt.setSize(w >> 2, h >> 2)
+      passes[0].uniforms.stepUV.value.set(1.6 / w, 0)
+      passes[1].uniforms.stepUV.value.set(0, 1.6 / h)
+      passes[2].uniforms.stepUV.value.set(5 / w, 0)
+      passes[3].uniforms.stepUV.value.set(0, 5 / h)
+    },
+    finish() {
+      ;[a, b, c, d, null].forEach((rt, i) => {
+        renderer.setRenderTarget(rt)
+        quad.material = passes[i]
+        renderer.render(quad, camera)
+      })
+    },
+  }
+}
+
+export async function createView(canvas) {
+  const renderer = new T.WebGLRenderer({ canvas, alpha: false, antialias: false })
+  const stage = new T.Scene(),
+    robots = new T.Scene()
+  const cover = barricades()
+  robots.add(cover)
+  const camera = new T.PerspectiveCamera(29, 1, 0.5, 240)
+  const reflection = new T.WebGLRenderTarget(1, 1)
+  const { horizon, setColors } = arena(stage, reflection.texture)
+  const teams = [new T.Color(), new T.Color()]
+  const bloom = post(renderer)
+  const assets = {}
+  await Promise.all(types.map(async (type) => (assets[type] = await loadUnit(type))))
+  const project = (x, y, z) => {
+    const p = new T.Vector3(x, y, z).project(camera)
+    return { x: ((1 + p.x) * innerWidth) / 2, y: ((1 - p.y) * innerHeight) / 2 }
+  }
+  let lastPreview = ''
+  function resize() {
+    lastPreview = ''
+    const aspect = innerWidth / innerHeight
+    const scale = Math.min(1.6, devicePixelRatio, Math.sqrt(2600000 / (innerWidth * innerHeight)))
+    renderer.setPixelRatio(scale)
+    renderer.setSize(innerWidth, innerHeight, false)
+    const { width: w, height: h } = canvas
+    bloom.resize(w, h)
+    reflection.setSize(w >> 1, h >> 1)
+    camera.aspect = aspect
+    const width = Math.max(field.width + 7, (field.depth + 1) * aspect)
+    const dist = width / (2 * Math.tan((0.5 * camera.fov * Math.PI) / 180) * aspect)
+    const pitch = T.MathUtils.degToRad(Math.min(52, 58 / aspect))
+    camera.position.set(0, dist * Math.sin(pitch), dist * Math.cos(pitch))
+    camera.lookAt(0, 0, 0)
+    camera.setViewOffset(w, h, 0, -0.035 * h, w, h)
+    camera.updateMatrixWorld()
+    horizon.value = project(0, 0, -field.depth / 2 + 0.3).y / innerHeight
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const markers = document.querySelector('#markers')
+  const models = []
+  function makeMarker() {
+    const ring = pad()
+    stage.add(ring)
+    const bar = document.createElement('div')
+    bar.className = 'bar'
+    bar.innerHTML = '<i></i><span></span>'
+    markers.append(bar)
+    return { ring, bar }
+  }
+  const rally = pad()
+  rally.scale.setScalar(8)
+  rally.material.uniforms.selected.value = 1
+  stage.add(rally)
+  const effects = []
+  let matchup
+  function deploy(game) {
+    lastPreview = ''
+    for (const fx of effects) fx.life = 0
+    const colors = game.sides.map((side) => side.color)
+    const accents = game.sides.map((side) => paint(side.accent))
+    if (matchup !== colors.join()) {
+      matchup = colors.join()
+      setColors(colors)
+      teams.forEach((color, i) => color.copy(paint(colors[i])))
+      rally.material.uniforms.color.value = teams[0]
+    }
+    game.units.forEach((unit, i) => {
+      const model = (models[i] ??= makeMarker())
+      if (model.bot) {
+        robots.remove(model.bot.mesh)
+        model.bot.mesh.material.dispose()
+      }
+      model.bot = robot(unit, assets[unit.type], game.sides[unit.home], teams, accents)
+      robots.add(model.bot.mesh)
+    })
+  }
+  const beamShape = new T.CylinderGeometry(1, 1, 1, 6)
+  const sparkShape = new T.OctahedronGeometry(1)
+  function effect(type, u, v) {
+    const origin = new T.Vector3(u.x, heights[u.type] * 0.64, u.z)
+    const color = teams[u.team]
+    if (type === 'beam') {
+      const end = new T.Vector3(v.x, heights[v.type] * 0.55, v.z)
+      for (const width of [0.11, 0.034]) {
+        const mesh = new T.Mesh(
+          beamShape,
+          new T.MeshBasicMaterial({
+            color: width > 0.1 ? color : 0xffffff,
+            transparent: true,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+          }),
+        )
+        mesh.position.lerpVectors(origin, end, 0.5)
+        mesh.scale.set(width, end.distanceTo(origin), width)
+        mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), end.sub(origin).normalize())
+        robots.add(mesh)
+        effects.push({ mesh, life: 0.16, duration: 0.16 })
+      }
+    } else {
+      for (let i = 0; i < 24; i++) {
+        const mesh = new T.Mesh(
+          sparkShape,
+          new T.MeshBasicMaterial({ color: i % 3 ? color : 0xffffff, transparent: true }),
+        )
+        mesh.scale.setScalar(0.04 + Math.random() * 0.17)
+        mesh.position.copy(origin)
+        robots.add(mesh)
+        const speed = new T.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 6)
+        effects.push({ mesh, speed, life: 0.65, duration: 0.65 })
+      }
+    }
+  }
+  const ray = new T.Raycaster()
+  function point(x, y) {
+    ray.setFromCamera({ x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight }, camera)
+    const p =
+      ray.intersectObject(cover)[0]?.point ??
+      ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3())
+    if (p && Math.abs(p.x) <= field.width / 2 && Math.abs(p.z) <= field.depth / 2)
+      return { x: p.x, z: p.z }
+  }
+  function pick(game, x, y) {
+    let best = 1,
+      unit = null
+    game.units.forEach((u) => {
+      if (u.hp <= 0 || !u.team) return
+      const bottom = project(u.x, 0, u.z),
+        top = project(u.x, heights[u.type], u.z)
+      const height = bottom.y - top.y
+      // Cover the head and tail as well as the ring for long, low bodies.
+      const length = Math.min(2, assets[u.type].geo.boundingBox.max.z * sizes[u.type])
+      const tip = Math.min(2, -assets[u.type].geo.boundingBox.min.z * sizes[u.type])
+      const along = (offset) =>
+        project(
+          u.x + Math.sin(u.angle) * offset,
+          heights[u.type] * 0.5,
+          u.z + Math.cos(u.angle) * offset,
+        )
+      const a = along(-tip),
+        b = along(length),
+        dx = b.x - a.x,
+        dy = b.y - a.y
+      const f = T.MathUtils.clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+      const d = Math.hypot(
+        (a.x + dx * f - x) / Math.max(20, height * 0.52, innerWidth * 0.019),
+        (a.y + dy * f - y) / Math.max(24, height * 0.79),
+      )
+      if (d < best) {
+        unit = u
+        best = d
+      }
+    })
+    return unit
+  }
+  function draw(game, dt, t, hover, running) {
+    // The deployment screen only changes when the commander interacts.
+    const preview = [
+      game.mode,
+      game.nextHack,
+      game.focus?.index,
+      game.rally?.x,
+      game.rally?.z,
+      hover?.index,
+    ].join(',')
+    if (!running && !effects.length && lastPreview === preview) return
+    lastPreview = running || effects.length ? '' : preview
+    game.units.forEach((u, i) => {
+      const { bot, ring, bar } = models[i]
+      ring.visible = bot.mesh.visible = u.hp > 0
+      bar.hidden = u.hp <= 0
+      if (u.hp <= 0) return
+      bot.update(u, dt, t)
+      ring.position.set(u.x, 0.02, u.z)
+      ring.scale.setScalar(u.heavy ? 5.8 : 4.52)
+      ring.material.uniforms.color.value = teams[u.team]
+      ring.material.uniforms.selected.value = Number(u === game.focus || u === hover)
+      const p = project(u.x, heights[u.type] + 0.35, u.z)
+      bar.style.transform =
+        'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
+      bar.style.setProperty('--team', game.sides[u.team].color)
+      bar.firstChild.style.width = (u.hp / u.max) * 100 + '%'
+      let label = u === game.focus ? 'FOCUS' : ''
+      if (u === game.focus || u === hover) {
+        const nearby = game.units.filter(
+          (ally) => !ally.team && ally.hp > 0 && distance(ally, u) <= ally.reach,
+        )
+        if (nearby.length && !nearby.some((ally) => canSee(ally, u))) label = 'IN COVER'
+      }
+      bar.lastChild.textContent = u.until ? 'HACK ' + Math.ceil(u.until - game.time) + 's' : label
+    })
+    rally.visible = !!game.rally
+    if (game.rally) rally.position.set(game.rally.x, 0.033, game.rally.z)
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const fx = effects[i]
+      fx.life -= dt
+      fx.mesh.material.opacity = fx.life / fx.duration
+      if (fx.speed) {
+        fx.speed.y -= 13 * dt
+        fx.mesh.position.addScaledVector(fx.speed, dt)
+      }
+      if (fx.life <= 0) {
+        robots.remove(fx.mesh)
+        fx.mesh.material.dispose()
+        effects.splice(i, 1)
+      }
+    }
+    renderer.autoClear = true
+    renderer.setRenderTarget(reflection)
+    robots.scale.y = -1
+    renderer.render(robots, camera)
+    robots.scale.y = 1
+    renderer.setRenderTarget(bloom.src)
+    renderer.render(stage, camera)
+    renderer.autoClear = false
+    renderer.render(robots, camera)
+    renderer.autoClear = true
+    bloom.finish()
+  }
+  return {
+    draw,
+    point,
+    pick,
+    effect,
+    deploy,
+  }
+}

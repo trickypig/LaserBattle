@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#050a17" />
+    <title>LaserBattle</title>
+  </head>
+  <body class="selecting">
+    <section id="setup" aria-labelledby="team-title">
+      <div class="hangar">
+        <h2 id="team-title">Choose your team</h2>
+        <div id="choices" role="group" aria-labelledby="team-title"></div>
+        <div class="match">
+          <label for="opponent">AI opponent</label>
+          <select id="opponent"></select>
+          <button id="deploy" disabled>Loading arena</button>
+        </div>
+        <div id="load-error" role="alert"></div>
+      </div>
+    </section>
+    <canvas id="field" aria-label="Battlefield"></canvas>
+    <div id="markers"></div>
+    <header>
+      <h1>
+        <svg viewBox="0 0 48 42" fill="currentColor">
+          <path d="M13 2h13L13 28h19l-6 11H-1zM33 2h13L33 25H21z" /></svg
+        >LASER<span>BATTLE</span>
+      </h1>
+      <div id="score">
+        <div class="side">
+          <svg viewBox="0 0 42 42" fill="currentColor"><path /></svg>
+          <div><span></span><i></i></div>
+          <b>08</b>
+        </div>
+        <time>00:00</time>
+        <div class="side opponent">
+          <svg viewBox="0 0 42 42" fill="currentColor"><path /></svg>
+          <div><span></span><i></i></div>
+          <b>08</b>
+        </div>
+      </div>
+      <nav>
+        <button id="change" aria-label="Change teams" title="Change teams">
+          <svg viewBox="0 0 24 24"><path d="M3 7h17l-5-5M21 17H4l5 5" /></svg>
+        </button>
+        <button id="help" aria-label="How to play" title="How to play">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 17v.3" />
+          </svg>
+        </button>
+        <button id="audio" aria-label="Sound" title="Toggle sound" aria-pressed="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="waves" d="M16 8q4 4 0 8M19 5q6 7 0 14" />
+            <path id="mute" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="pause" aria-label="Pause menu" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="notice" role="status"></div>
+      <div id="deck">
+        <button data-mode="advance" class="active">
+          <kbd>1</kbd
+          ><svg viewBox="0 0 36 36"><path d="m5 29 13-10 13 10M5 19 18 9l13 10" /></svg>Advance
+        </button>
+        <button data-mode="hold">
+          <kbd>2</kbd
+          ><svg viewBox="0 0 36 36"><path d="m18 4 12 5v8q-1 10-12 15Q7 27 6 17V9zM18 10v15" /></svg>Hold
+        </button>
+        <button data-mode="rally">
+          <kbd>3</kbd
+          ><svg viewBox="0 0 36 36"><path d="M8 32V5q5-3 11 0t11 0v15q-5 3-11 0t-11 0" /></svg>Rally
+        </button>
+        <button data-mode="focus">
+          <kbd>4</kbd
+          ><svg viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="11" />
+            <circle cx="18" cy="18" r="2" />
+            <path d="M18 2v9m0 14v9M2 18h9m14 0h9" /></svg
+          >Focus
+        </button>
+        <button data-mode="hack">
+          <kbd>H</kbd
+          ><svg viewBox="0 0 36 36">
+            <rect x="7" y="7" width="22" height="22" rx="3" />
+            <path
+              d="M12 3v4m6-4v4m6-4v4M12 29v4m6-4v4m6-4v4M3 12h4m-4 6h4m-4 6h4m22-12h4m-4 6h4m-4 6h4M20 11l-6 8h8l-6 7"
+            /></svg
+          ><span>Hack</span>
+        </button>
+        <button id="start" disabled>
+          <svg viewBox="0 0 20 20"><path d="m4 2 13 8L4 18z" /></svg><span>Loading</span>
+        </button>
+      </div>
+    </main>
+    <dialog>
+      <h2></h2>
+      <section id="guide">
+        <p>
+          Command <strong id="playerName"></strong> on the left. Eliminate
+          <span id="enemyName"></span> or have more surviving armor after two minutes. Your robots move
+          and fire on their own.
+        </p>
+        <p>
+          <strong>Advance</strong> closes in on nearby enemies. <strong>Hold</strong> stops movement and
+          cuts incoming damage by 26%.
+        </p>
+        <p>
+          Amber barriers block movement and laser fire. Robots on <strong>Advance</strong> or
+          <strong>Focus</strong> move around them for a clear shot. You can hack through cover.
+        </p>
+        <p>
+          <strong>Rally</strong> sends your formation to a spot you choose.
+          <strong>Focus</strong> directs the army to attack one enemy robot.
+        </p>
+        <p>
+          <strong>Hack</strong> turns an enemy robot to your side for 9 seconds. You can also reclaim a
+          stolen ally immediately. Hacks recharge in 16 seconds.
+        </p>
+        <p>
+          The score shows current control. A borrowed robot’s armor still counts toward its original team
+          at the time limit.
+        </p>
+      </section>
+      <p id="summary"></p>
+      <div class="actions"><button id="resume">Resume</button><button id="restart">Restart</button></div>
+      <button id="reselect">Change teams</button>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

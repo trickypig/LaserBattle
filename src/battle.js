@@ -1,0 +1,201 @@
+import { factions } from './factions.js'
+import { canSee, distance, fitToField, waypoint } from './field.js'
+export { distance } from './field.js'
+
+export const HACK_TIME = 9,
+  COOLDOWN = 16,
+  LIMIT = 120
+const formationCenter = 17.8
+const formation = [
+  [22.6, -9, 0],
+  [23, 0, 3],
+  [22.6, 9, 1],
+  [formationCenter, -4.5, 1],
+  [formationCenter, 4.5, 3],
+  [13.2, -9, 2],
+  [12.8, -0.6, 0],
+  [13.2, 9, 2],
+]
+
+function recruit(home, faction, [col, z, slot], index) {
+  const heavy = Number(slot < 2)
+  const x = home ? col : -col
+  const max = heavy ? 176 : 110
+  return {
+    home,
+    team: home,
+    index,
+    x,
+    z,
+    start: { x, z },
+    heavy,
+    hp: max,
+    max,
+    type: faction.roster[slot],
+    reach: heavy ? 8.5 : 6.4,
+    speed: heavy ? 1.58 : 2.28,
+    reload: (index * 0.19) % 1,
+    until: 0,
+    angle: (home ? 1 : -1) * 2.03,
+    moving: false,
+    hit: 0,
+    fired: 0,
+  }
+}
+
+export function battle(player = 'night', opponent = player === 'redline' ? 'night' : 'redline') {
+  const sides = [factions[player], factions[opponent]]
+  if (!sides.every(Boolean) || player === opponent) throw new Error('Choose two different factions')
+  const units = sides.flatMap((faction, home) => formation.map((p, i) => recruit(home, faction, p, i)))
+  return {
+    sides,
+    units,
+    time: 0,
+    mode: 'advance',
+    focus: null,
+    rally: null,
+    nextHack: 0,
+    enemyHack: 14,
+    winner: null,
+  }
+}
+
+export function command(game, mode, target) {
+  game.mode = mode
+  game.focus = mode === 'focus' ? target : null
+  game.rally = mode === 'rally' ? fitToField({ ...target }) : null
+}
+
+export function hack(game, unit, side = 0) {
+  if (!unit || unit.team === side || unit.hp <= 0 || game.time < (side ? game.enemyHack : game.nextHack))
+    return false
+  unit.team = side
+  unit.until = unit.home === side ? 0 : game.time + HACK_TIME
+  unit.reload = 0
+  if (side) game.enemyHack = game.time + 25
+  else game.nextHack = game.time + COOLDOWN
+  if (unit === game.focus) command(game, 'advance')
+  return true
+}
+
+function targetFor(u, live, focus, pursuing = false) {
+  let enemy,
+    best = Infinity
+  for (const v of live) {
+    if (v.team === u.team) continue
+    const d = distance(u, v)
+    const visible = canSee(u, v)
+    // Fire on a clear target before chasing one behind cover.
+    if (v === focus && visible && d <= u.reach) return v
+    // Avoid diverting the whole formation to chase a temporarily stolen ally.
+    const priority =
+      d + (v.until ? (pursuing ? 100 : 5) : 0) + (visible ? 0 : 3) + (visible && d <= u.reach ? 0 : 16)
+    if (priority < best) {
+      best = priority
+      enemy = v
+    }
+  }
+  return enemy
+}
+
+function move(u, game, enemy, dt) {
+  const mode = u.team ? 'advance' : game.mode
+  if (mode === 'hold' || !u.speed) return
+  const rally = mode === 'rally' && !u.until
+  const goal = rally
+    ? fitToField({
+        x: game.rally.x + (u.start.x + formationCenter) * 0.76,
+        z: game.rally.z + u.start.z * 0.6,
+      })
+    : mode === 'focus'
+      ? game.focus
+      : enemy
+  const stop = rally ? 0.1 : u.reach - 0.55
+  const remaining = distance(u, goal)
+  if (remaining <= stop && canSee(u, goal)) return
+  const next = waypoint(u, goal)
+  const d = distance(u, next)
+  if (d < 1e-6) return
+  const step = Math.min(next === goal ? d - stop : d, u.speed * dt)
+  u.x += ((next.x - u.x) * step) / d
+  u.z += ((next.z - u.z) * step) / d
+  u.moving = true
+  return next
+}
+
+function separate(live) {
+  for (let i = 0; i < live.length; i++) {
+    const u = live[i]
+    for (let j = i + 1; j < live.length; j++) {
+      const v = live[j]
+      const d = distance(u, v)
+      const push = (2.3 + 0.52 * (u.heavy + v.heavy) - d) * 0.5
+      if (push <= 0) continue
+      const dx = d ? ((u.x - v.x) * push) / d : push,
+        dz = d ? ((u.z - v.z) * push) / d : 0
+      u.x += dx
+      u.z += dz
+      v.x -= dx
+      v.z -= dz
+    }
+    fitToField(u)
+  }
+}
+
+export function tick(game, dt, emit = () => {}) {
+  if (game.winner !== null) return
+  game.time += dt
+  const live = game.units.filter((u) => u.hp > 0)
+  for (const u of live) {
+    if (u.until && game.time >= u.until) {
+      u.team = u.home
+      u.until = 0
+      emit('restore', u)
+    }
+  }
+  if (game.time >= game.enemyHack) {
+    const target = live.filter((u) => !u.team && !u.until).sort((a, b) => b.x - a.x)[0]
+    if (hack(game, target, 1)) emit('intrusion', target)
+  }
+  if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) command(game, 'advance')
+  const destinations = new Map()
+  for (const u of live) {
+    u.moving = false
+    u.hit = Math.max(0, u.hit - dt)
+    u.fired = Math.max(0, u.fired - dt)
+    u.reload -= dt
+    const enemy = targetFor(u, live, null, true)
+    if (enemy) destinations.set(u, move(u, game, enemy, dt))
+  }
+  separate(live)
+  // Check the final positions of both endpoints, including crowd displacement.
+  const hits = []
+  for (const u of live) {
+    const aim = targetFor(u, live, u.team ? null : game.focus)
+    if (!aim) continue
+    const firing = distance(u, aim) <= u.reach && canSee(u, aim)
+    const face = firing ? aim : (destinations.get(u) ?? aim)
+    const angle = Math.atan2(u.x - face.x, u.z - face.z) - u.angle
+    u.angle += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 9)
+    if (firing && u.reload <= 0 && Math.cos(angle) > 0.82) {
+      u.reload = u.heavy ? 1.6 : 1.08
+      u.fired = 0.18
+      hits.push([u, aim])
+    }
+  }
+  // Resolve volleys together so iteration order confers no first-shot advantage.
+  for (const [u, v] of hits) {
+    const guarded = !v.team && game.mode === 'hold'
+    v.hp -= (u.heavy ? 7 : 4.5) * (guarded ? 0.74 : 1)
+    v.hit = 0.15
+    emit('beam', u, v)
+  }
+  for (const u of live) if (u.hp <= 0) emit('destroy', u)
+  // A borrowed robot still belongs to its original roster until destroyed.
+  const hp = [0, 1].map((side) =>
+    live.reduce((sum, u) => sum + (u.home === side ? Math.max(0, u.hp) : 0), 0),
+  )
+  if (!hp[0] || !hp[1] || game.time >= LIMIT) {
+    game.winner = Math.abs(hp[0] - hp[1]) < 0.01 ? 2 : Number(hp[1] > hp[0])
+  }
+}
