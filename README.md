@@ -63,10 +63,10 @@ Aggressive predator frames built to look like dinosaurs and reptiles.
 
 | Unit | Role / form | Files |
 |---|---|---|
-| Raptor | Two-legged hunter with dorsal spines and a tail | `Models/raptor/` |
-| Viper | Snake-like machine, raised cobra posture. Moved here from Night Relay | `Models/viper/` (+ slither cycle) |
-| Trihorn | Four-legged heavy line-breaker, triceratops-inspired: plate-fan shield frill with sensor ports, twin brow lances with furnace emitters, nose horn, bronze cutting beak | `Models/trihorn/` |
-| Stegosaur | Four-legged heavy walker: arched armoured back with two staggered rows of rim-lit heat-sink plates, chest furnace, cutter beak, four-spike tail | `Models/stegosaur/` |
+| Raptor | Two-legged hunter with dorsal spines and a tail | `Models/raptor/` (+ walk cycle, pounce-bite attack) |
+| Viper | Snake-like machine, raised cobra posture. Moved here from Night Relay | `Models/viper/` (+ slither cycle, cobra-strike attack) |
+| Trihorn | Four-legged heavy line-breaker, triceratops-inspired: plate-fan shield frill with sensor ports, twin brow lances with furnace emitters, nose horn, bronze cutting beak | `Models/trihorn/` (+ walk cycle, lance-charge attack) |
+| Stegosaur | Four-legged heavy walker: arched armoured back with two staggered rows of rim-lit heat-sink plates, chest furnace, cutter beak, four-spike tail | `Models/stegosaur/` (+ walk cycle, tail-whip attack) |
 
 ### Redline Legion
 Disciplined military war machines: humanoids, droids and mecha.
@@ -128,6 +128,9 @@ Models/
   droid_kit.py          shared kit: team palettes, --team/--hacked-by/--stage options,
                         stage, geometry helpers
   gait.py               shared walk-cycle rigging: IK legs, looping bake, travel
+  feral_walks.py        walk scenes from saved display models (Feral; Redline via
+                        redline_walks.py): hinged legs, sway, IK leg solver
+  feral_attacks.py      Raptor, Trihorn and Stegosaur attack scenes
   contact_sheet.py      renders every droid in every palette into contact sheets
   contact_sheets/       the sheets (individual renders in cells/ are not committed)
   tools/encode_frames.py  PNG sequence -> MP4, using Blender's own FFmpeg
@@ -182,6 +185,21 @@ changes teams, and update the tables above.
   with `-- --frames C:/out/frame_`. The Centipede walks with its spine
   straightened, since the hero pose's curl can't walk a straight line.
   `Models/tools/encode_frames.py` turns a folder of rendered frames into an MP4.
+- Feral Circuit attacks are one-shot clips, saved as `<Droid> - Attack.blend`. Each
+  starts and ends on the hero pose so it can blend from and back to idle, and the
+  `optic` glow (plus other glow slots on the Stegosaur) surges on the strike.
+  The keys sit on the slot materials, so a hack recolour still applies.
+  - `blender -b -P Models/feral_attacks.py [-- Raptor Trihorn Stegosaur]` opens the
+    saved display models and rigs them on empties, like `feral_walks.py`. The feet
+    stay planted: the legs are re-solved every frame as the torso moves.
+    Raptor: coil, lunge, bite, talon rake, shake (36 frames). Trihorn: rear while
+    the emitters charge, then a lance charge and goring toss (40). Stegosaur:
+    crouch and forefoot stomp, tail raised and coiled to port, then a lagging whip
+    across to starboard with overshoot and rebound (56).
+  - `Models/viper/viper_strike.py` builds the Viper on its slither rig plus a jaw
+    bone. The neck draws back, strikes forward and down with the jaw wide, bites
+    and rears back up while the coil stays still (32 frames). Save with
+    `-- --blend "Models/viper/Viper - Attack.blend"`. It takes the team options.
 
 ## Open questions
 

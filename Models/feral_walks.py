@@ -145,15 +145,12 @@ def cyclops_arm_swing(body, parts, duration):
         attach(obj, body)
 
 
-def build(name, heading, duration, stride, lift, redline=False):
-    folder = Path(__file__).resolve().parent / name.lower()
-    bpy.ops.wm.open_mainfile(filepath=str(folder / (name + '.blend')))
+def rig_legs(name, body, parts, parent=None, redline=False):
+    """Hinge each leg at hip, knee and ankle. Leg parts are moved onto the
+    pivots and taken out of parts. Returns one tuple per leg:
+    (upper, shin, foot, thigh, calf, phase offset), thigh and calf in body space."""
     scene = bpy.context.scene
-    parts = {o for o in scene.objects if o.type in {'MESH', 'CURVE'}
-             and not o.name.startswith(('Rain deck', 'Landing pad'))}
-    body = control('Walk - body', (0, 0, 0))
-    body.rotation_euler.z = radians(heading)
-    bpy.context.view_layer.update()
+    parent = parent or body
     local = body.matrix_world.inverted()
     legs = []
     biped = redline or name == 'Raptor'
@@ -171,7 +168,8 @@ def build(name, heading, duration, stride, lift, redline=False):
             joints = [local @ scene.objects[label + key].matrix_world.translation
                       for key in (hip, knee, 'hock' if name == 'Reaper' else 'ankle')]
             h, k, a = joints
-            upper = control(label + 'upper pivot', h, body)
+            upper = control(label + 'upper pivot',
+                            parent.matrix_world.inverted() @ body.matrix_world @ h, parent)
             shin = control(label + 'knee pivot', k-h, upper)
             foot = control(label + 'ankle pivot', a-k, shin)
             for obj in parts.copy():
@@ -179,17 +177,47 @@ def build(name, heading, duration, stride, lift, redline=False):
                     continue
                 part = obj.name[len(label):]
                 if part.startswith((hip, 'guard', 'upper', 'ram', 'haunch', 'thigh')):
-                    parent = upper
+                    pivot = upper
                 elif part.startswith((knee, 'column', 'lower leg', 'shank', 'knee', 'calf', 'greave', 'shin blade', 'tendon ram')):
-                    parent = shin
+                    pivot = shin
                 elif part.startswith(('ankle', 'pastern', 'foot', 'pad', 'toe', 'metatarsus', 'sickle',
                                       'heel', 'hock', 'metatarsal', 'sabaton')):
-                    parent = foot
+                    pivot = foot
                 else:
                     continue
-                attach(obj, parent)
+                attach(obj, pivot)
                 parts.remove(obj)
             legs.append((upper, shin, foot, k-h, a-k, side_phase + (.22 if end == ' fore' else 0)))
+    return legs
+
+
+def solve_leg(thigh, calf, y, z):
+    """Hip and knee turns that put the ankle at (y, z) from the hip.
+
+    Solves the two hinged links in their sagittal plane, keeping the original
+    knee bend direction. Counter-rotate the foot by -(hip + knee) to keep it level."""
+    l1, l2 = hypot(thigh.y, thigh.z), hypot(calf.y, calf.z)
+    dist = hypot(y, z)
+    rest1, rest2 = atan2(thigh.y, -thigh.z), atan2(calf.y, -calf.z)
+    bend = 1 if rest2 > rest1 else -1
+    def angle(value):
+        return acos(max(-1, min(1, value)))
+    swing = atan2(y, -z) - bend * angle((l1*l1 + dist*dist - l2*l2)/(2*l1*dist))
+    knee = bend * angle((dist*dist-l1*l1-l2*l2)/(2*l1*l2))
+    return swing-rest1, knee-(rest2-rest1)
+
+
+def build(name, heading, duration, stride, lift, redline=False):
+    folder = Path(__file__).resolve().parent / name.lower()
+    bpy.ops.wm.open_mainfile(filepath=str(folder / (name + '.blend')))
+    scene = bpy.context.scene
+    parts = {o for o in scene.objects if o.type in {'MESH', 'CURVE'}
+             and not o.name.startswith(('Rain deck', 'Landing pad'))}
+    body = control('Walk - body', (0, 0, 0))
+    body.rotation_euler.z = radians(heading)
+    bpy.context.view_layer.update()
+    biped = redline or name == 'Raptor'
+    legs = rig_legs(name, body, parts, redline=redline)
     if name == 'Raptor':
         raptor_sway(body, parts, duration)
     elif name == 'Stegosaur':
@@ -219,17 +247,7 @@ def build(name, heading, duration, stride, lift, redline=False):
                 height = lift * sin(pi*t)**2
             y = thigh.y + calf.y + travel
             z = thigh.z + calf.z + height - drop
-            # Solve the two hinged links in their sagittal plane. Keep the
-            # original knee bend direction and counter-rotate the foot.
-            l1, l2 = hypot(thigh.y, thigh.z), hypot(calf.y, calf.z)
-            dist = hypot(y, z)
-            rest1, rest2 = atan2(thigh.y, -thigh.z), atan2(calf.y, -calf.z)
-            bend = 1 if rest2 > rest1 else -1
-            def angle(value):
-                return acos(max(-1, min(1, value)))
-            swing = atan2(y, -z) - bend * angle((l1*l1 + dist*dist - l2*l2)/(2*l1*dist))
-            knee = bend * angle((dist*dist-l1*l1-l2*l2)/(2*l1*l2))
-            u, v = swing-rest1, knee-(rest2-rest1)
+            u, v = solve_leg(thigh, calf, y, z)
             for pivot, rotation in zip((upper, shin, foot), (u, v, -u-v)):
                 pivot.rotation_euler.x = rotation
                 pivot.keyframe_insert(data_path='rotation_euler', index=0, frame=tick+1)
