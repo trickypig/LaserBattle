@@ -1,0 +1,153 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { battle, command, cancelOrder, hack, tick } from '../src/battle.js'
+import { canWalk, canSee, distance } from '../src/field.js'
+import { commanderView } from '../src/commander-view.js'
+import { durations, RUN_SPEED } from '../src/commander.js'
+
+const dt = 1 / 60
+function fixture() {
+  const g = battle()
+  g.enemyHack = Infinity
+  const h = g.hackers[0],
+    target = g.units[8]
+  g.units = [g.units[0], target]
+  Object.assign(target, { x: 12, z: 0, speed: 0, reload: Infinity })
+  command(g, 'hold')
+  return { g, h, target }
+}
+
+test('hackers never enter robot combat, even in the middle of a beam', () => {
+  const { g, h, target } = fixture()
+  assert.equal(hack(g, g.hackers[1]), false)
+  assert.equal(command(g, 'focus', g.hackers[1]), false)
+  Object.assign(h, { x: 0, z: 0 })
+  Object.assign(g.units[0], { x: -2, z: 0, angle: -Math.PI / 2 })
+  Object.assign(target, { x: 2, z: 0 })
+  let hits = 0
+  for (let i = 0; i < 120; i++)
+    tick(g, dt, (event, u, v) => {
+      if (event === 'beam') {
+        assert.equal(v, target)
+        hits++
+      }
+    })
+  assert.ok(hits)
+  assert.equal(h.x, 0)
+  assert.equal(h.hp, undefined)
+  assert.equal(g.winner, null)
+})
+
+test('Hacker follows a moving target around cover, then plants at contact', () => {
+  const { g, h, target } = fixture()
+  hack(g, target)
+  let planting = 0
+  for (let i = 0; i < 700 && h.task; i++) {
+    const prev = { x: h.x, z: h.z }
+    target.z = Math.sin(i / 90) * 2
+    tick(g, dt)
+    assert.ok(canWalk(prev, h))
+    assert.ok(distance(prev, h) <= RUN_SPEED * dt + 1e-6)
+    if (h.task) {
+      assert.equal(g.nextHack, 0)
+      assert.equal(target.team, 1)
+    }
+    if (h.task?.phase === 'plant' || !h.task) {
+      assert.ok(canSee(h, target))
+      assert.ok(distance(h, target) <= 1.35001)
+      planting++
+    }
+  }
+  assert.equal(planting, Math.round(durations.plant / dt))
+  assert.equal(target.team, 0)
+  assert.equal(g.mode, 'hold')
+})
+
+test('cancel, replacement and target loss never complete an obsolete order or spend cooldown', () => {
+  const { g, h, target } = fixture()
+  command(g, 'rally', { x: 10, z: 4 })
+  tick(g, dt)
+  command(g, 'focus', target)
+  tick(g, dt)
+  assert.equal(h.task.mode, 'focus')
+  cancelOrder(g)
+  assert.equal(h.task, null)
+  assert.equal(g.mode, 'hold')
+  Object.assign(h, { x: 11, z: 0 })
+  hack(g, target)
+  tick(g, dt)
+  assert.equal(h.task.phase, 'plant')
+  command(g, 'advance')
+  assert.equal(h.task, null)
+  hack(g, target)
+  tick(g, dt)
+  target.hp = 0
+  tick(g, dt)
+  assert.equal(h.task, null)
+  assert.equal(g.nextHack, 0)
+  assert.equal(g.focus, null)
+  assert.equal(g.rally, null)
+})
+
+test('the real hacker rig deploys the dish, throws a tracking beacon and plants a device', async () => {
+  const buf = readFileSync(new URL('../public/players/hacker.glb', import.meta.url))
+  const asset = await new GLTFLoader().parseAsync(
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    '',
+  )
+  const { g, h, target } = fixture()
+  const teams = g.sides.map((side) => new T.Color(side.color))
+  const view = commanderView(asset, 0, teams, { bastion: 3.6 })
+  const enemy = commanderView(asset, 1, teams, { bastion: 3.6 })
+  const root = view.group
+  const dish = root.getObjectByName('prop_dish instance')
+  const devices = root.children.filter((o) => o.name === 'prop_device instance')
+  const phases = new Set()
+  function finish(check) {
+    for (let i = 0; i < 720 && h.task; i++) {
+      tick(g, dt)
+      view.update(g, dt)
+      if (!h.task) break
+      phases.add(h.task.phase)
+      check(h.task.phase)
+    }
+    assert.equal(h.task, null)
+  }
+  enemy.update(g, dt)
+  command(g, 'rally', { x: -5, z: 5 })
+  finish(() => {
+    assert.equal(g.mode, 'hold')
+    assert.equal(dish.visible, false)
+  })
+  assert.ok(distance(h, g.rally) <= 0.601)
+  assert.equal(dish.visible, true)
+  assert.equal(root.getObjectByName('carried_dish').visible, false)
+  assert.equal(distance(dish.position, g.rally), 0)
+  command(g, 'focus', target)
+  let peak = 0
+  finish((phase) => {
+    assert.equal(g.mode, 'rally')
+    assert.equal(g.focus, null)
+    if (phase === 'throw') assert.ok(distance(h, target) <= 5.001 && canSee(h, target))
+    if (phase === 'flight') {
+      const puck = devices.find((d) => d.visible)
+      peak = Math.max(peak, puck.position.y)
+      target.z += 0.02
+    }
+  })
+  assert.ok(peak > 3.8)
+  assert.equal(g.focus, target)
+  assert.equal(dish.visible, false)
+  assert.equal(distance(devices.find((d) => d.visible).position, target), 0)
+  hack(g, target)
+  finish(() => assert.equal(target.team, 1))
+  assert.equal(g.focus, null)
+  assert.equal(target.team, 0)
+  assert.equal(devices.filter((d) => d.visible).length, 1)
+  assert.deepEqual([...phases], ['run', 'deploy', 'throw', 'flight', 'plant'])
+  root.updateMatrixWorld(true)
+  root.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), o.name))
+})

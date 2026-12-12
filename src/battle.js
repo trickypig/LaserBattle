@@ -1,5 +1,6 @@
 import { factions, unitProfile } from './factions.js'
 import { updateAttack } from './attack.js'
+import { commander, dispatch, advanceTask } from './commander.js'
 import { canSee, distance, fitToField, waypoint } from './field.js'
 export { distance } from './field.js'
 
@@ -46,6 +47,7 @@ export function battle(player = 'night', opponent = player === 'redline' ? 'nigh
   return {
     sides,
     units,
+    hackers: [commander(0), commander(1)],
     time: 0,
     mode: 'advance',
     focus: null,
@@ -56,23 +58,66 @@ export function battle(player = 'night', opponent = player === 'redline' ? 'nigh
   }
 }
 
-export function command(game, mode, target) {
+function setOrder(game, mode, target) {
   game.mode = mode
   game.focus = mode === 'focus' ? target : null
-  game.rally = mode === 'rally' ? fitToField({ ...target }) : null
+  game.rally = mode === 'rally' ? target : null
+}
+
+export function cancelOrder(game) {
+  game.hackers[0].task = null
+}
+
+export function command(game, mode, target) {
+  if (game.winner !== null) return false
+  if (mode === 'focus' && !game.units.includes(target)) return false
+  if (mode === 'focus' || mode === 'rally')
+    return dispatch(game.hackers[0], mode, target)
+  cancelOrder(game)
+  setOrder(game, mode)
+  return true
 }
 
 export function hack(game, unit, side = 0) {
-  if (!unit || unit.team === side || unit.hp <= 0 || game.time < (side ? game.enemyHack : game.nextHack))
+  if (
+    game.winner !== null ||
+    !game.units.includes(unit) ||
+    game.time < (side ? game.enemyHack : game.nextHack)
+  )
     return false
+  return dispatch(game.hackers[side], 'hack', unit)
+}
+
+function takeControl(game, unit, side) {
   unit.team = side
   unit.attack = null
   unit.until = unit.home === side ? 0 : game.time + HACK_TIME
   unit.reload = 0
   if (side) game.enemyHack = game.time + 25
   else game.nextHack = game.time + COOLDOWN
-  if (unit === game.focus) command(game, 'advance')
-  return true
+  if (unit === game.focus) setOrder(game, 'advance')
+}
+
+function updateCommanders(game, live, dt, emit) {
+  if (!game.hackers[1].task && game.time >= game.enemyHack) {
+    const target = live.filter((u) => !u.team && !u.until).sort((a, b) => b.x - a.x)[0]
+    if (target) hack(game, target, 1)
+  }
+  for (const hacker of game.hackers) {
+    if (!hacker.task) continue
+    const { target } = hacker.task
+    const result = advanceTask(hacker, dt)
+    if (!result) continue
+    if (result === 'lost') {
+      if (!hacker.team) emit('lost', target)
+    } else if (result === 'hack') {
+      takeControl(game, target, hacker.team)
+      emit(hacker.team ? 'intrusion' : 'hack', target)
+    } else {
+      setOrder(game, result, target)
+      emit(result, target)
+    }
+  }
 }
 
 function targetFor(u, live, focus, pursuing = false) {
@@ -151,11 +196,8 @@ export function tick(game, dt, emit = () => {}) {
       emit('restore', u)
     }
   }
-  if (game.time >= game.enemyHack) {
-    const target = live.filter((u) => !u.team && !u.until).sort((a, b) => b.x - a.x)[0]
-    if (hack(game, target, 1)) emit('intrusion', target)
-  }
-  if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) command(game, 'advance')
+  if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) setOrder(game, 'advance')
+  updateCommanders(game, live, dt, emit)
   const destinations = new Map()
   for (const u of live) {
     u.moving = false

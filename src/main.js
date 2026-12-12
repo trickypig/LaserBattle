@@ -1,6 +1,7 @@
 import './style.css'
 import './setup.css'
-import { battle, command, hack, tick } from './battle.js'
+import { battle, cancelOrder, command, hack, tick } from './battle.js'
+import { durations } from './commander.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
 import { createRoster } from './roster.js'
@@ -16,9 +17,9 @@ const orders = [...document.querySelectorAll('[data-mode]')]
 const hints = {
   advance: 'Move in and attack nearby enemies',
   hold: 'Stand ground and take 26% less damage',
-  rally: 'Select a spot on the grid to regroup',
-  focus: 'Select an enemy robot to focus fire',
-  hack: 'Select an enemy robot to take control for 9s or reclaim an ally',
+  rally: 'Choose where your Hacker should deploy the dish',
+  focus: 'Pick an enemy for your Hacker to tag with a beacon',
+  hack: 'Pick a robot to plant a device and take control for 9s or reclaim it',
 }
 let game,
   running = false,
@@ -99,6 +100,21 @@ function notify(text) {
   messageUntil = performance.now() + 2100
 }
 const pad = (n) => String(n).padStart(2, '0')
+const activity = {
+  deploy: 'Deploying dish',
+  throw: 'Throwing beacon',
+  flight: 'Beacon in flight',
+  plant: 'Planting device',
+}
+function taskText(task) {
+  const name = task.target.type ?? 'rally point'
+  const action = !running
+    ? 'Queued'
+    : task.phase === 'run'
+      ? 'Running to ' + name
+      : activity[task.phase] + ' · ' + Math.floor((100 * task.elapsed) / durations[task.phase]) + '%'
+  return task.mode.toUpperCase() + ' · ' + action + ' · Esc to cancel'
+}
 function status() {
   const time = Math.floor(game.time)
   $('time').textContent = pad(Math.floor(time / 60)) + ':' + pad(time % 60)
@@ -110,7 +126,11 @@ function status() {
     const max = roster.reduce((n, u) => n + u.max, 0)
     panel.querySelector('i').style.setProperty('--hp', (100 * hp) / max + '%')
   }
-  for (const btn of orders) btn.classList.toggle('active', btn.dataset.mode === (pending || game.mode))
+  const task = game.hackers[0].task
+  for (const btn of orders) {
+    btn.classList.toggle('active', btn.dataset.mode === (pending || game.mode))
+    btn.classList.toggle('underway', btn.dataset.mode === task?.mode)
+  }
   const wait = Math.ceil(game.nextHack - game.time)
   orders[4].disabled = wait > 0
   orders[4].querySelector('span').textContent = wait > 0 ? wait + 's' : 'Hack'
@@ -119,9 +139,11 @@ function status() {
     ? hints[pending] + ' · Esc to cancel'
     : hint
       ? hints[hint]
-      : performance.now() < messageUntil
-        ? message
-        : ''
+      : task
+        ? taskText(task)
+        : performance.now() < messageUntil
+          ? message
+          : ''
   if ($('#notice').textContent !== notice) $('#notice').textContent = notice
 }
 function choose(mode) {
@@ -151,9 +173,7 @@ field.onclick = (e) => {
   const unit = view.pick(game, e.clientX, e.clientY)
   if (pending === 'hack') {
     if (!hack(game, unit)) return
-    view.effect('hack', unit)
-    tone(250, 1500, 0.38)
-    notify(unit.until ? 'Link established · ' + unit.type + ' under your control' : 'Ally reclaimed')
+    tone(390, 560)
   } else if (pending === 'rally') {
     const p = view.point(e.clientX, e.clientY)
     if (!p) return
@@ -166,9 +186,17 @@ field.onclick = (e) => {
   hover = pending = null
   status()
 }
+function cancel() {
+  if (pending) pending = null
+  else if (game.hackers[0].task) {
+    cancelOrder(game)
+    notify('Hacker order canceled')
+  } else return false
+  return true
+}
 field.oncontextmenu = (e) => {
   e.preventDefault()
-  pending = null
+  cancel()
 }
 function begin() {
   if (!view || running) return
@@ -255,13 +283,23 @@ window.addEventListener('keydown', (e) => {
   if (index !== -1) choose(orders[index].dataset.mode)
   if (e.key === 'Escape' || e.code === 'Space') {
     e.preventDefault()
-    if (pending) pending = null
-    else if (e.code === 'Space' && !running) begin()
+    if (e.key === 'Escape' && cancel()) return
+    if (e.code === 'Space' && !running) begin()
     else menu('pause')
   }
 })
 function event(type, u, v) {
+  if (type === 'lost') return notify('Target lost · Order canceled')
+  if (type === 'rally' || type === 'focus') {
+    tone(520, 1050)
+    return notify(type === 'rally' ? 'Dish online · Regrouping' : 'Beacon attached · Focusing ' + u.type)
+  }
   view.effect(type, u, v)
+  if (type === 'hack') {
+    if (pending === 'hack') pending = null
+    tone(250, 1500, 0.38)
+    notify(u.until ? 'Link established · ' + u.type + ' under your control' : 'Ally reclaimed')
+  }
   if (type === 'beam') tone(u.team ? 680 : 950, 75, 0.13, 0.021)
   if (type === 'destroy') tone(158, 24, 0.42, 0.08)
   if (type === 'intrusion') {

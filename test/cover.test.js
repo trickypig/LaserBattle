@@ -71,7 +71,9 @@ test('target moving behind cover in the firing tick cancels a ready shot', () =>
   assert.equal(b.attack.target, a)
   assert.equal(b.attack.struck, false)
   a.z = b.z = 2.805
-  command(game, 'rally', point(12, -6))
+  // A completed deployment makes the target step behind cover on this tick.
+  game.mode = 'rally'
+  game.rally = point(12, -6)
   assert.ok(canSee(a, b))
   tick(game, 1 / 60)
   assert.ok(!canSee(a, b))
@@ -83,9 +85,10 @@ test('target moving behind cover in the firing tick cancels a ready shot', () =>
 for (const mode of ['advance', 'focus']) {
   test(mode + ' routes around a wall before firing on an in-range opponent', () => {
     const { game, a, b } = duel()
+    if (mode === 'focus') command(game, 'hold')
     command(game, mode, b)
     let fired = false
-    for (let i = 0; i < 600 && !fired; i++) {
+    for (let i = 0; i < 900 && !fired; i++) {
       tick(game, 1 / 60, (type, u, v) => {
         if (type !== 'beam') return
         assert.ok(canSee(u, v))
@@ -94,6 +97,7 @@ for (const mode of ['advance', 'focus']) {
       assert.ok(canWalk(a, a))
     }
     assert.ok(fired && b.hp < b.max)
+    assert.equal(game.mode, mode)
     assert.ok(Math.abs(a.z) > 2.8)
   })
 }
@@ -115,6 +119,8 @@ test('a clear enemy is attacked when the nearest target is hidden', () => {
 test('rally destinations snap to open ground and routes connect across several walls', () => {
   const game = battle()
   command(game, 'rally', point(-6, 0))
+  assert.equal(game.rally, null)
+  for (let i = 0; i < 600 && !game.rally; i++) tick(game, 1 / 60)
   assert.ok(canWalk(game.rally, game.rally))
   for (const z of [-12, -9.4, 0, 9.4, 12]) {
     let p = point(-23, z)

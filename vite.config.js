@@ -4,7 +4,12 @@ export default defineConfig({
   base: './',
   build: {
     rollupOptions: {
-      output: { manualChunks: { three: ['three'] } },
+      output: {
+        manualChunks(id) {
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core'
+          if (id.endsWith('/three/build/three.module.js')) return 'three-renderer'
+        },
+      },
     },
   },
 })

@@ -3,6 +3,8 @@ import { arena, barricades } from './arena.js'
 import { field, canSee, distance } from './field.js'
 import { types } from './factions.js'
 import { attackPose } from './attack.js'
+import { loadHackerAsset } from './player.js'
+import { commanderView } from './commander-view.js'
 
 export const paint = (c) => new T.Color(c).convertLinearToSRGB()
 export const sizes = {
@@ -277,7 +279,10 @@ export async function createView(canvas) {
   const teams = [new T.Color(), new T.Color()]
   const bloom = post(renderer)
   const assets = {}
-  await Promise.all(types.map(async (type) => (assets[type] = await loadUnit(type))))
+  const [hackerAsset] = await Promise.all([
+    loadHackerAsset(),
+    ...types.map(async (type) => (assets[type] = await loadUnit(type))),
+  ])
   const project = (x, y, z) => {
     const p = new T.Vector3(x, y, z).project(camera)
     return { x: ((1 + p.x) * innerWidth) / 2, y: ((1 - p.y) * innerHeight) / 2 }
@@ -305,6 +310,24 @@ export async function createView(canvas) {
   resize()
   window.addEventListener('resize', resize)
   const markers = document.querySelector('#markers')
+  const commanders = teams.map((color, team) => {
+    const visual = commanderView(hackerAsset, team, teams, heights)
+    robots.add(visual.group)
+    const ring = pad()
+    ring.material.uniforms.color.value = color
+    ring.material.uniforms.selected.value = 1
+    ring.scale.setScalar(2.55)
+    stage.add(ring)
+    const label = document.createElement('div')
+    label.className = 'commander'
+    label.textContent = team ? 'AI' : 'YOU'
+    markers.append(label)
+    return { visual, ring, label }
+  })
+  const destination = pad()
+  destination.material.uniforms.color.value = teams[0]
+  destination.material.uniforms.selected.value = 1
+  stage.add(destination)
   const models = []
   function makeMarker() {
     const ring = pad()
@@ -422,6 +445,7 @@ export async function createView(canvas) {
     return unit
   }
   function draw(game, dt, t, hover, running) {
+    const task = game.hackers[0].task
     // The deployment screen only changes when the commander interacts.
     const preview = [
       game.mode,
@@ -429,10 +453,27 @@ export async function createView(canvas) {
       game.focus?.index,
       game.rally?.x,
       game.rally?.z,
+      task?.mode,
+      task?.target.x,
+      task?.target.z,
       hover?.index,
     ].join(',')
     if (!running && !effects.length && lastPreview === preview) return
     lastPreview = running || effects.length ? '' : preview
+    commanders.forEach(({ visual, ring, label }, team) => {
+      const h = game.hackers[team]
+      visual.update(game, running ? dt : 0)
+      ring.position.set(h.x, 0.04, h.z)
+      const p = project(h.x, 1.5, h.z)
+      label.style.transform =
+        'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
+      label.style.color = game.sides[team].color
+    })
+    destination.visible = !!task
+    if (task) {
+      destination.position.set(task.target.x, 0.055, task.target.z)
+      destination.scale.setScalar((task.mode === 'rally' ? 4 : 7) + 0.4 * Math.sin(t * 6))
+    }
     game.units.forEach((u, i) => {
       const { bot, ring, bar } = models[i]
       ring.visible = bot.mesh.visible = u.hp > 0
@@ -442,7 +483,9 @@ export async function createView(canvas) {
       ring.position.set(u.x, 0.02, u.z)
       ring.scale.setScalar(u.heavy ? 5.8 : 4.52)
       ring.material.uniforms.color.value = teams[u.team]
-      ring.material.uniforms.selected.value = Number(u === game.focus || u === hover)
+      ring.material.uniforms.selected.value = Number(
+        u === game.focus || u === hover || u === task?.target,
+      )
       const p = project(u.x, heights[u.type] + 0.35, u.z)
       bar.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'

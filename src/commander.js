@@ -1,0 +1,68 @@
+import { canSee, distance, fitToField, waypoint } from './field.js'
+
+// Kept outside the robot lists: a commander navigates cover but cannot be
+// selected as a target, push a unit, absorb damage or count toward victory.
+export function commander(team) {
+  return { team, x: team ? 19 : -19, z: 0, angle: team ? Math.PI / 2 : -Math.PI / 2, task: null }
+}
+
+export const RUN_SPEED = 6.5
+export const durations = { deploy: 40 / 24, plant: 26 / 24, throw: 0.4, flight: 0.45 }
+const actions = {
+  rally: { range: 0.6, phase: 'deploy' },
+  focus: { range: 5, phase: 'throw' },
+  hack: { range: 1.35, phase: 'plant' },
+}
+
+export function dispatch(hacker, mode, target) {
+  if (mode === 'rally') target = fitToField({ x: target.x, z: target.z })
+  else if (!target || target.hp <= 0 || target.team === hacker.team) return false
+  if (hacker.task?.mode === mode && hacker.task.target === target) return true
+  hacker.task = { mode, target, phase: 'run', elapsed: 0 }
+  return true
+}
+
+function transition(task, phase) {
+  task.phase = phase
+  task.elapsed = 0
+}
+
+// A moving robot can round a corner during an approach. Replan each step,
+// and keep contact during the plant without snapping to the target.
+export function advanceTask(hacker, dt) {
+  const task = hacker.task
+  const { mode, target } = task
+  const { range, phase } = actions[mode]
+  if (mode !== 'rally' && (target.hp <= 0 || target.team === hacker.team)) {
+    hacker.task = null
+    return 'lost'
+  }
+  if (task.phase !== 'flight') {
+    const dest = waypoint(hacker, target)
+    const d = distance(hacker, dest)
+    const direct = dest === target
+    if (d > 0) {
+      hacker.angle = Math.atan2(hacker.x - dest.x, hacker.z - dest.z)
+      const step = Math.min(RUN_SPEED * dt, direct ? Math.max(0, d - range) : d)
+      hacker.x += ((dest.x - hacker.x) * step) / d
+      hacker.z += ((dest.z - hacker.z) * step) / d
+    }
+    if (!direct || distance(hacker, target) > range + 1e-6) {
+      transition(task, 'run')
+      return
+    }
+    if (task.phase === 'run') transition(task, phase)
+  } else if (!canSee(hacker, target)) {
+    // A homing beacon cannot pass through cover. Find another throwing lane.
+    transition(task, 'run')
+    return
+  }
+  task.elapsed += dt
+  if (task.elapsed + 1e-8 < durations[task.phase]) return
+  if (task.phase === 'throw') {
+    transition(task, 'flight')
+    return
+  }
+  hacker.task = null
+  return mode
+}

@@ -36,17 +36,27 @@ menu or after a match to return to the selection screen.
 |---|---|---|
 | 1 | Advance | Close on nearby opponents |
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
-| 3 | Rally | Select a point to move the formation there |
-| 4 | Focus | Select an enemy robot to prioritise it. Clicking an enemy directly also works |
-| H | Hack | Select an enemy robot to borrow it for nine seconds or reclaim a stolen ally. Recharges in 16 seconds |
-| Esc | Cancel or pause | Cancel target selection, otherwise open the pause menu |
+| 3 | Rally | Run to the selected spot and deploy a satellite dish to call the formation |
+| 4 | Focus | Close to within five units and toss a homing beacon onto an enemy. Clicking an enemy directly also works |
+| H | Hack | Approach within 1.35 units and plant a device to borrow a robot for nine seconds or reclaim a stolen ally |
+| Esc | Cancel or pause | Cancel target selection or a pending Hacker action, otherwise open the pause menu |
+
+The Hacker marked **YOU** follows the dashed route around cover. Robots keep their
+previous order until the dish is placed or the beacon lands. A new assignment
+replaces the pending one. Right-click to cancel. Advance and Hold are immediate.
+Opening assignments start when the battle begins.
+
+Both Hackers must reach a robot and complete the plant to change its allegiance.
+The player's 16-second cooldown starts on success. If a target dies or rejoins
+your side, the Hacker stops without spending the cooldown. Hackers are immune
+to crossfire and never count as combatants, obstacles or targets.
 
 The 56 × 34 deck has six amber barricades. These block movement and laser fire
 for all robots, including Dragonflies. Each attacker needs an unobstructed line
 between its centre and its target's centre. A hovered or focused enemy shows
 **In cover** when every friendly robot in range has a blocked shot. Advance and
 Focus route robots around cover. Hold keeps them in place. Rally points on a
-barrier snap to open ground. Hacking works through barriers.
+barrier snap to open ground. Hackers also navigate around barriers.
 
 Windup is the time from starting an attack to hitting the target. Attack interval
 is the time between hits under sustained fire. Laser fire and damage land on
@@ -160,6 +170,68 @@ Disciplined military war machines: humanoids, droids and mecha.
 | Reaper | Lean sniper/skirmisher: backward-bending legs on flat metal feet, sensor head, scythe forearm, long rail rifle | `Models/reaper/` |
 | Cyclops | Hunched one-eyed brute: oversized head with a giant reactor eye under a V brow, single horn, compact pauldrons, armour hump, knuckled siege fist, forge maul | `Models/cyclops/` |
 
+## Players
+
+The player has a body on the battlefield: a human **hacker** who runs through the
+crossfire, plants a hacking device on a robot, deploys a satellite dish to set the rally
+point and throws a homing beacon to focus a target.
+
+- **Players are not robots.** The art rules above are for units. A hacker is a human in
+  a hooded tactical jacket, cargo trousers, boots, gloves and a smoked visor, with a pack
+  that carries the folded dish. Players are subdued: dark, muted clothing, with very
+  little glow.
+- **Size.** About 1.1 world units tall, roughly a third of an Enforcer, small among the
+  machines.
+- **Colour slots.** The hacker has its own seven slots:
+
+  | Slot | Job |
+  |---|---|
+  | `jacket` | Hood and jacket |
+  | `trousers` | Legs |
+  | `gear` | Pack, straps, gloves, boots, pouches |
+  | `trim` | Zips, buckles, visor frame, device and dish casings |
+  | `skin` | Face and neck |
+  | `visor` | Visor lens |
+  | `accent` | The only glow: visor line, wrist display, device and dish lights |
+
+  `accent` always shows the team colour and players can't choose it. That way you can
+  tell sides apart under any skin, together with the team ring on the ground.
+- **Skins.** `src/skins.js` holds five muted outfit presets (`charcoal`, `urban`,
+  `desert`, `navy`, `forest`) and eight skin tones, chosen separately so that picking an
+  outfit never changes skin. A test rejects outfit colours that are too bright or
+  saturated.
+- **Ready for swappable parts.** Part groups hang under fixed socket bones:
+  `socket_head` (face, hood, visor), `socket_torso` (jacket and arms), `socket_legs`
+  (trousers, boots) and `socket_back` (the pack). A later version can replace one group,
+  such as a helmet instead of the hood, without rebuilding. Hiding `socket_head` will also
+  suit a first-person view.
+- **Clips.** `idle`, `run`, `dodge_l`, `dodge_r`, `plant`, `aim` and `deploy`.
+  - `aim` moves only the upper body, so `src/player.js` layers it over `idle` or `run`.
+  - `plant` and `deploy` end at the moment of release. The game hides the carried device
+    or dish (`showProp`), spawns the world copy (`createProp`), then plays `idle` or `run`.
+  - The world copies have their own clips: `device_blink`, `dish_unfold` and `dish_sweep`.
+- **Files.**
+  - `Models/hacker/hacker.py` builds the model.
+  - `Models/hacker/hacker_clips.py` keys the clips.
+  - `Models/hacker_kit.py` holds the slots and mesh helpers.
+  - `tools/export_hacker.py` writes `public/players/hacker.glb`.
+
+Render the hero image and save the blend, then export for the game (PowerShell, from the
+repository root):
+
+```powershell
+& "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup --python-exit-code 1 -P Models/hacker/hacker.py -- --blend "$PWD/Models/hacker/Hacker.blend" --render "$PWD/Models/hacker/Hacker.png" --samples 16
+& "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/export_hacker.py
+```
+
+Give `--blend` and `--render` absolute paths. Blender reads relative ones from the drive
+root.
+
+To see the hacker in the arena, run `npm run dev` and open `/hacker.html`. This dev
+preview shows the hacker next to an Enforcer at the game's overhead camera or a close
+follow camera (`V`). It has keys to cycle clips (`C`), the aim layer (`A`), outfits
+(`O`), tones (`K`), team (`Y`), carried props (`P`) and a turntable (`R`).
+
 ## Team colours and hacking
 
 During a battle a droid can be hacked and turned to the other side. A hacked droid
@@ -214,6 +286,15 @@ Models/
     <Droid>.blend         saved build
     <Droid>.png           hero render in its home palette
     <Droid> - <Cycle>.*   animation blend / video, where there is one
+  hacker_kit.py         player kit: hacker colour slots, mesh builder, pose helpers
+  hacker/               the player hacker:
+    hacker.py             build script (model, rig, props, hero render)
+    hacker_clips.py       procedural clips for the hacker and its props
+    Hacker.blend          saved build
+    Hacker.png            hero render
+tools/
+  export_units.py       robot .bin export for the game
+  export_hacker.py      hacker + props glb export (public/players/hacker.glb)
 ```
 
 Droids: `stalker`, `dragonfly`, `centipede`, `mantis`, `viper`, `raptor`, `trihorn`,
