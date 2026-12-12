@@ -45,6 +45,10 @@
           <path d="M13 2h13L13 28h19l-6 11H-1zM33 2h13L33 25H21z" /></svg
         >LASER<span>BATTLE</span>
       </h1>
+      <button id="avatar" disabled aria-label="Customize your Hacker" aria-haspopup="dialog" aria-controls="customizer" title="Customize your Hacker">
+        <canvas id="avatar-image" width="96" height="96" aria-hidden="true"></canvas>
+        <span>My Hacker</span>
+      </button>
       <div id="score">
         <div class="side">
           <svg viewBox="0 0 42 42" fill="currentColor"><path /></svg>
@@ -122,7 +126,17 @@
         </button>
       </div>
     </main>
-    <dialog>
+    <dialog id="customizer" aria-labelledby="customizer-title">
+      <h2 id="customizer-title">Customize Hacker</h2>
+      <canvas id="skin-preview" width="384" height="384" aria-label="Selected Hacker outfit"></canvas>
+      <div class="skin-cycle">
+        <button id="previous-skin" aria-label="Previous skin">&#8249;</button>
+        <output id="skin-name" aria-live="polite"></output>
+        <button id="next-skin" aria-label="Next skin">&#8250;</button>
+      </div>
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <dialog id="battle-menu">
       <h2></h2>
       <section id="guide">
         <p>

@@ -3,7 +3,7 @@ import { arena, barricades } from './arena.js'
 import { field, canSee, distance, obstacles } from './field.js'
 import { types } from './factions.js'
 import { attackPose } from './attack.js'
-import { loadHackerAsset } from './player.js'
+import { createHacker, loadHackerAsset } from './player.js'
 import { commanderView } from './commander-view.js'
 
 export const paint = (c) => new T.Color(c).convertLinearToSRGB()
@@ -374,7 +374,8 @@ export async function createView(canvas) {
   stage.add(rally)
   const effects = []
   let matchup
-  function deploy(game) {
+  function deploy(game, outfit) {
+    commanders[0].visual.setSkin(outfit)
     heading = undefined
     lastPreview = ''
     for (const fx of effects) fx.life = 0
@@ -564,8 +565,32 @@ export async function createView(canvas) {
     renderer.autoClear = true
     bloom.finish()
   }
+  // Render the setup portraits on demand using the already loaded Hacker and battle renderer.
+  const accent = new T.Color()
+  const model = createHacker(hackerAsset, { teams: [accent] })
+  model.showProp('dish', false)
+  model.showProp('device', false)
+  model.play('idle')
+  model.update(0)
+  const portraitCamera = new T.OrthographicCamera(-0.65, 0.65, 0.65, -0.65, 0.1, 10)
+  portraitCamera.position.set(-0.95, 0.84, -2.8)
+  portraitCamera.lookAt(0, 0.55, 0)
+  function portrait(outfit, color, preview, avatar) {
+    accent.copy(paint(color))
+    model.setSkin(outfit)
+    const viewport = renderer.getViewport(new T.Vector4())
+    const size = Math.min(preview.width, canvas.width, canvas.height)
+    const displaySize = size / renderer.getPixelRatio()
+    renderer.setViewport(0, 0, displaySize, displaySize)
+    renderer.render(model.mesh, portraitCamera)
+    preview.getContext('2d').drawImage(canvas, 0, canvas.height - size, size, size, 0, 0, preview.width, preview.height)
+    // Crop the head and shoulders from the same frame for the compact header button.
+    avatar.getContext('2d').drawImage(preview, 122, 20, 140, 140, 0, 0, avatar.width, avatar.height)
+    renderer.setViewport(viewport)
+  }
   return {
     draw,
+    portrait,
     toggleCamera(game) {
       camera = camera === overview ? shoulder : overview
       heading = undefined

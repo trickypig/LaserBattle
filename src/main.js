@@ -4,6 +4,7 @@ import { battle, cancelOrder, command, hack, tick } from './battle.js'
 import { clickOrder, durations } from './commander.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
+import { DEFAULT_SKIN, outfits } from './skins.js'
 import { createRoster } from './roster.js'
 import night from '../Models/stalker/Stalker.png'
 import feral from '../Models/trihorn/Trihorn.png'
@@ -11,7 +12,7 @@ import redline from '../Models/bastion/Bastion-card.png'
 
 const $ = (s) => document.querySelector(s)
 const field = $('#field'),
-  modal = $('dialog'),
+  modal = $('#battle-menu'),
   start = $('#start')
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
 const held = new Set()
@@ -41,11 +42,33 @@ const opponent = $('#opponent')
 const panels = [...document.querySelectorAll('.side')]
 const portraits = { night, feral, redline }
 const rosterView = createRoster()
+const skinNames = Object.keys(outfits)
+const skinKey = 'laserbattle.hacker.outfit'
+let outfit = DEFAULT_SKIN.outfit
+try {
+  const saved = localStorage.getItem(skinKey)
+  if (skinNames.includes(saved)) outfit = saved
+} catch { /* Storage can be unavailable in private browsing. */ }
+
 let player = 'night'
+function refreshAvatar() {
+  if (!view) return
+  view.portrait(outfit, factions[player].color, $('#skin-preview'), $('#avatar-image'))
+  $('#skin-name').textContent = outfit
+}
+function cycleSkin(step) {
+  outfit = skinNames[(skinNames.indexOf(outfit) + step + skinNames.length) % skinNames.length]
+  refreshAvatar()
+  try { localStorage.setItem(skinKey, outfit) } catch { /* Keep the session selection. */ }
+}
+$('#avatar').onclick = () => $('#customizer').showModal()
+$('#previous-skin').onclick = () => cycleSkin(-1)
+$('#next-skin').onclick = () => cycleSkin(1)
 function selectFaction(key) {
   const rival = opponent.value || 'redline'
   const previousPlayer = player
   player = key
+  refreshAvatar()
   opponent.replaceChildren()
   for (const [id, faction] of Object.entries(factions)) {
     $('#choices [data-key="' + id + '"]').setAttribute('aria-pressed', String(id === player))
@@ -235,7 +258,7 @@ $('#audio').onclick = () => {
 function menu(kind) {
   held.clear()
   const end = kind === 'end'
-  $('dialog h2').textContent = end
+  $('#battle-menu h2').textContent = end
     ? ['Victory', 'Defeat', 'Draw'][game.winner]
     : kind === 'help'
       ? 'How to play'
@@ -283,7 +306,7 @@ function reset() {
   running = false
   start.hidden = false
   messageUntil = 0
-  view.deploy(game)
+  view.deploy(game, outfit)
   modal.close()
 }
 $('#restart').onclick = reset
@@ -361,6 +384,8 @@ function frame(now) {
 createView(field)
   .then((result) => {
     view = result
+    refreshAvatar()
+    $('#avatar').disabled = false
     $('#deploy').disabled = false
     $('#deploy').textContent = 'Deploy team'
     start.disabled = false

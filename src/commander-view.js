@@ -135,5 +135,5 @@ export function commanderView(asset, team, teams, heights) {
       beacon.update(dt)
     }
   }
-  return { group, update }
+  return { group, update, setSkin: actor.setSkin }
 }
