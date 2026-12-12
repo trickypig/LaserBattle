@@ -54,5 +54,7 @@ bpy.ops.export_scene.gltf(
     export_animation_mode='ACTIONS',
     export_image_format='NONE',
     export_apply=True,
+    export_optimize_animation_size=True,
+    export_optimize_animation_keep_anim_armature=False,
 )
 print('hacker.glb', len(body), 'body parts, height %.3f' % (hi.z - lo.z))

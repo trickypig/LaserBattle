@@ -24,3 +24,25 @@ export function descendants(json, index) {
   walk(index)
   return out
 }
+
+// The binary chunk of a GLB, for reading accessor data.
+export function readGlbBinary(url) {
+  const file = readFileSync(url)
+  const jsonLength = file.readUInt32LE(12)
+  const start = 20 + jsonLength
+  return file.subarray(start + 8, start + 8 + file.readUInt32LE(start))
+}
+
+const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
+
+// Float accessor values as an array of tuples.
+export function readAccessor(json, bin, index) {
+  const accessor = json.accessors[index]
+  if (accessor.componentType !== 5126) throw Error('Only float accessors are supported')
+  const view = json.bufferViews[accessor.bufferView]
+  const width = WIDTH[accessor.type]
+  const stride = (view.byteStride ?? width * 4) / 4
+  const base = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
+  const floats = new Float32Array(bin.buffer, bin.byteOffset + base, (accessor.count - 1) * stride + width)
+  return Array.from({ length: accessor.count }, (_, i) => Array.from(floats.subarray(i * stride, i * stride + width)))
+}

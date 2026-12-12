@@ -252,15 +252,23 @@ def armature(name, bones, scale):
     return rig
 
 
+def euler(x, y, z):
+    """Rotation about world X, then Y, then Z (degrees)."""
+    return Matrix.Rotation(math.radians(z), 3, 'Z') @ Matrix.Rotation(math.radians(y), 3, 'Y') @ \
+        Matrix.Rotation(math.radians(x), 3, 'X')
+
+
+def local_quat(rig, bname, world):
+    """Pose quaternion that turns a bone by a world-axis rotation (relative to its parent's pose)."""
+    rest = rig.data.bones[bname].matrix_local.to_3x3()
+    return (rest.inverted() @ world @ rest).to_quaternion()
+
+
 def pose(rig, angles):
     """angles: {bone: (x, y, z) degrees}, rotations about world axes through the bone head
     (relative to its parent's pose). Writes pose-bone quaternions."""
     for bname, (x, y, z) in angles.items():
-        b = rig.data.bones[bname]
-        world = Matrix.Rotation(math.radians(z), 3, 'Z') @ Matrix.Rotation(math.radians(y), 3, 'Y') @ \
-            Matrix.Rotation(math.radians(x), 3, 'X')
-        rest = b.matrix_local.to_3x3()
-        rig.pose.bones[bname].rotation_quaternion = (rest.inverted() @ world @ rest).to_quaternion()
+        rig.pose.bones[bname].rotation_quaternion = local_quat(rig, bname, euler(x, y, z))
 
 
 def world_bounds(objects):

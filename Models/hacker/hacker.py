@@ -17,9 +17,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
 import bpy
 from mathutils import Matrix, Vector
 import droid_kit
+import hacker_clips
 from hacker_kit import (Builder, _basis, armature, band, box, disc, ellipsoid, loft, materials, path, pose,
                         world_bounds)
 
@@ -231,9 +233,12 @@ def build_dish(mats):
 
 
 def build():
-    """Build the hacker and both props at the origin, rest pose. Returns the three rigs."""
+    """Build the hacker and both props at the origin, rest pose, with every clip stashed.
+    Returns the three rigs."""
     mats = materials()
-    return build_hacker(mats), build_device(mats), build_dish(mats)
+    rigs = build_hacker(mats), build_device(mats), build_dish(mats)
+    hacker_clips.animate(rigs, SCALE, DISH_AXIS)
+    return rigs
 
 
 HERO_POSE = {
