@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { BEACON_RADIUS, BEACON_DURATION, boosts, boostFor } from './boosts.js'
 import { arena, barricades } from './arena.js'
 import { field, canSee, distance, obstacles } from './field.js'
 import { types } from './factions.js'
@@ -372,6 +373,17 @@ export async function createView(canvas) {
   rally.scale.setScalar(8)
   rally.material.uniforms.selected.value = 1
   stage.add(rally)
+  const beaconField = new T.Group()
+  const band = (inner, outer) => {
+    const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false })
+    const ring = new T.Mesh(new T.RingGeometry(inner, outer, 96), material)
+    ring.rotation.x = -Math.PI / 2
+    beaconField.add(ring)
+    return ring
+  }
+  const perimeter = band(BEACON_RADIUS - 0.09, BEACON_RADIUS)
+  const wave = band(BEACON_RADIUS - 0.3, BEACON_RADIUS)
+  stage.add(beaconField)
   const effects = []
   let matchup
   function deploy(game, outfit) {
@@ -535,8 +547,21 @@ export async function createView(canvas) {
         )
         if (nearby.length && !nearby.some((ally) => canSee(ally, u))) label = 'IN COVER'
       }
-      bar.lastChild.textContent = u.until ? 'HACK ' + Math.ceil(u.until - game.time) + 's' : label
+      const boost = boostFor(game, u)
+      if (boost) label = [label, boosts[boost].label.toUpperCase()].filter(Boolean).join(' ? ')
+      bar.lastChild.textContent = u.until ? 'HACK ' + Math.ceil(u.until - game.time) + 's ' + label : label
     })
+    const boost = game.boostBeacon
+    beaconField.visible = !!boost
+    if (boost) {
+      beaconField.position.set(boost.x, 0.075, boost.z)
+      const phase = ((BEACON_DURATION - (boost.until - game.time)) / 1.4) % 1
+      perimeter.material.color.set(boosts[boost.mode].color)
+      perimeter.material.opacity = 0.65
+      wave.material.color.copy(perimeter.material.color)
+      wave.material.opacity = 0.9 - phase * 0.55
+      wave.scale.setScalar(Math.max(0.01, phase))
+    }
     rally.visible = !!game.rally
     if (game.rally) rally.position.set(game.rally.x, 0.033, game.rally.z)
     for (let i = effects.length - 1; i >= 0; i--) {

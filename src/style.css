@@ -518,3 +518,26 @@ strong {
     display: none;
   }
 }
+
+#boosts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #081121eb;
+  font: 700 14px Rajdhani, sans-serif;
+}
+#boosts > span { margin-right: 4px; }
+#boosts button {
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+#boosts button:is(:hover, .active, .underway) { border-color: currentColor; }
+#boosts [data-mode='speed'] { color: #42e8ff; }
+#boosts [data-mode='power'] { color: #ff9862; }
+#boosts [data-mode='shield'] { color: #ab9cff; }
+#beacon-time:empty { display: none; }

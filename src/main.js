@@ -1,5 +1,6 @@
 import './style.css'
 import './setup.css'
+import { boosts, isBoost } from './boosts.js'
 import { battle, cancelOrder, command, hack, tick } from './battle.js'
 import { clickOrder, durations } from './commander.js'
 import { createView } from './renderer.js'
@@ -23,6 +24,9 @@ const orders = [...document.querySelectorAll('[data-mode]')]
 const hints = {
   advance: 'Move in and attack nearby enemies',
   hold: 'Stand ground and take 26% less damage',
+  speed: 'Place a Speed beacon ? +40% movement',
+  power: 'Place a Power beacon ? +30% damage',
+  shield: 'Place a Shield beacon ? 30% less incoming damage',
   rally: 'Choose where your Hacker should deploy the dish',
   focus: 'Pick an enemy for your Hacker to tag with a beacon',
   hack: 'Pick a robot to plant a device and take control for 9s or reclaim it',
@@ -135,7 +139,7 @@ const activity = {
   plant: 'Planting device',
 }
 function taskText(task) {
-  const name = task.target.type ?? (task.mode === 'move' ? 'destination' : 'rally point')
+  const name = task.target.type ?? (isBoost(task.mode) ? 'beacon site' : task.mode === 'move' ? 'destination' : 'rally point')
   const action = !running
     ? 'Queued'
     : task.phase === 'run'
@@ -160,8 +164,10 @@ function status() {
     btn.classList.toggle('underway', btn.dataset.mode === task?.mode)
   }
   const wait = Math.ceil(game.nextHack - game.time)
-  orders[4].disabled = wait > 0
-  orders[4].querySelector('span').textContent = wait > 0 ? wait + 's' : 'Hack'
+  const beacon = game.boostBeacon
+  $('#beacon-time').textContent = beacon ? boosts[beacon.mode].label + ' ' + Math.ceil(beacon.until - game.time) + 's' : ''
+  $('[data-mode=hack]').disabled = wait > 0
+  $('[data-mode=hack] span').textContent = wait > 0 ? wait + 's' : 'Hack'
   field.style.cursor = pending ? 'crosshair' : hover ? 'pointer' : 'default'
   const notice = pending
     ? hints[pending] + ' · Esc to cancel'
@@ -205,7 +211,7 @@ field.onclick = (e) => {
   if (mode === 'hack') {
     if (!hack(game, unit)) return
     tone(390, 560)
-  } else if (mode === 'rally' || mode === 'move') {
+  } else if (mode === 'rally' || mode === 'move' || isBoost(mode)) {
     const p = view.point(e.clientX, e.clientY)
     if (!p) return
     command(game, mode, p)
@@ -326,8 +332,8 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.key.toLowerCase() === 'v') toggleCamera()
-  const index = '1234h'.indexOf(e.key.toLowerCase())
-  if (index !== -1) choose(orders[index].dataset.mode)
+  const shortcut = { 1: 'advance', 2: 'hold', 3: 'rally', 4: 'focus', h: 'hack', 5: 'speed', 6: 'power', 7: 'shield' }[e.key.toLowerCase()]
+  if (shortcut) choose(shortcut)
   if (e.key === 'Escape' || e.code === 'Space') {
     e.preventDefault()
     if (e.key === 'Escape' && cancel()) return
@@ -336,6 +342,10 @@ window.addEventListener('keydown', (e) => {
   }
 })
 function event(type, u, v) {
+  if (isBoost(type)) {
+    tone(520, 950)
+    return notify(boosts[type].label + ' beacon online')
+  }
   if (type === 'lost') return notify('Target lost · Order canceled')
   if (type === 'rally' || type === 'focus') {
     tone(520, 1050)

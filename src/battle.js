@@ -1,4 +1,5 @@
 import { factions, unitProfile } from './factions.js'
+import { BEACON_DURATION, boostFor, boosts, isBoost } from './boosts.js'
 import { firingPosition } from './positioning.js'
 import { updateAttack } from './attack.js'
 import { commander, dispatch, advanceTask, steer } from './commander.js'
@@ -53,6 +54,7 @@ export function battle(player = 'night', opponent = player === 'redline' ? 'nigh
     mode: 'advance',
     focus: null,
     rally: null,
+    boostBeacon: null,
     nextHack: 0,
     enemyHack: 14,
     winner: null,
@@ -72,7 +74,7 @@ export function cancelOrder(game) {
 export function command(game, mode, target) {
   if (game.winner !== null) return false
   if (mode === 'focus' && !game.units.includes(target)) return false
-  if (mode === 'focus' || mode === 'rally' || mode === 'move')
+  if (mode === 'focus' || mode === 'rally' || mode === 'move' || isBoost(mode))
     return dispatch(game.hackers[0], mode, target)
   cancelOrder(game)
   setOrder(game, mode)
@@ -114,6 +116,9 @@ function updateCommanders(game, live, dt, emit) {
     } else if (result === 'hack') {
       takeControl(game, target, hacker.team)
       emit(hacker.team ? 'intrusion' : 'hack', target)
+    } else if (isBoost(result)) {
+      game.boostBeacon = { ...target, mode: result, team: hacker.team, until: game.time + BEACON_DURATION }
+      emit(result, target)
     } else {
       setOrder(game, result, target)
       emit(result, target)
@@ -204,6 +209,7 @@ function separate(live) {
 export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   if (game.winner !== null) return
   game.time += dt
+  if (game.boostBeacon?.until <= game.time) game.boostBeacon = null
   const live = game.units.filter((u) => u.hp > 0)
   for (const u of live) {
     if (u.until && game.time >= u.until) {
@@ -222,7 +228,8 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
     u.hit = Math.max(0, u.hit - dt)
     u.reload -= dt
     const enemy = targetFor(u, live, null, true)
-    if (enemy) destinations.set(u, move(u, game, enemy, dt, live))
+    const stride = boostFor(game, u) === 'speed' ? boosts.speed.multiplier : 1
+    if (enemy) destinations.set(u, move(u, game, enemy, dt * stride, live))
   }
   separate(live)
   // Check the final positions of both endpoints, including crowd displacement.
@@ -246,7 +253,9 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   // Resolve volleys together so iteration order confers no first-shot advantage.
   for (const [u, v] of hits) {
     const guarded = !v.team && game.mode === 'hold'
-    v.hp -= u.damage * (guarded ? 0.74 : 1)
+    const damage = u.damage * (boostFor(game, u) === 'power' ? boosts.power.multiplier : 1)
+    const shield = boostFor(game, v) === 'shield' ? boosts.shield.multiplier : 1
+    v.hp -= damage * shield * (guarded ? 0.74 : 1)
     v.hit = 0.15
     emit('beam', u, v)
   }

@@ -91,6 +91,13 @@
     </header>
     <main>
       <div id="notice" role="status"></div>
+      <div id="boosts" role="group" aria-label="Place a boost beacon">
+        <span>Beacon</span>
+        <button data-mode="speed" title="Place a speed beacon (5)">Speed</button>
+        <button data-mode="power" title="Place a power beacon (6)">Power</button>
+        <button data-mode="shield" title="Place a shield beacon (7)">Shield</button>
+        <output id="beacon-time" aria-live="off"></output>
+      </div>
       <div id="deck">
         <button data-mode="advance" class="active">
           <kbd>1</kbd
@@ -162,6 +169,12 @@
         <p>
           <strong>Hack</strong> plants a device up close to control an enemy for 9 seconds or reclaim a
           stolen ally. The 16-second recharge starts on contact.
+        </p>
+        <p>
+          Choose a Speed, Power, or Shield beacon (5, 6, or 7), then click the ground. Your Hacker
+          deploys a dish that boosts friendly robots inside its ring for 12 seconds. A new dish replaces
+          the previous boost. Speed adds 40% movement speed, Power adds 30% damage, and Shield reduces
+          incoming damage by 30%.
         </p>
         <p>
           Your army keeps its last order while the Hacker works. Press Esc or right-click to cancel a

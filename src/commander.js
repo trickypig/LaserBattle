@@ -1,3 +1,4 @@
+import { isBoost } from './boosts.js'
 import { canSee, distance, fitToField, waypoint } from './field.js'
 
 // Kept outside the robot lists: a commander navigates cover but cannot be
@@ -33,12 +34,12 @@ const actions = {
 }
 
 export function clickOrder(pending, unit) {
-  if (pending === 'rally') return 'rally'
+  if (pending === 'rally' || isBoost(pending)) return pending
   if (unit) return unit.team ? pending || 'focus' : null
   return pending ? null : 'move'
 }
 
-const groundOrder = (mode) => mode === 'move' || mode === 'rally'
+const groundOrder = (mode) => mode === 'move' || mode === 'rally' || isBoost(mode)
 
 export function dispatch(hacker, mode, target) {
   if (groundOrder(mode)) target = fitToField({ x: target.x, z: target.z })
@@ -58,7 +59,7 @@ function transition(task, phase) {
 export function advanceTask(hacker, dt) {
   const task = hacker.task
   const { mode, target } = task
-  const { range, phase } = actions[mode]
+  const { range, phase } = isBoost(mode) ? actions.rally : actions[mode]
   if (!groundOrder(mode) && (target.hp <= 0 || target.team === hacker.team)) {
     hacker.task = null
     return 'lost'

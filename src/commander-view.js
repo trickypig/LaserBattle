@@ -57,9 +57,11 @@ export function commanderView(asset, team, teams, heights) {
   const implant = taggedDevice(asset, team, teams)
   const beacon = team ? null : taggedDevice(asset, team, teams)
   const dish = team ? null : createProp(asset, 'dish', team, teams)
+  const satellite = team ? null : createProp(asset, 'dish', team, teams)
+  let lastBoost
   const group = new T.Group()
   group.add(actor.mesh, implant.mesh)
-  if (!team) group.add(beacon.mesh, dish.mesh)
+  if (!team) group.add(beacon.mesh, dish.mesh, satellite.mesh)
   const route = routeLine(teams[team])
   group.add(route.line)
   const arm = actor.mesh.getObjectByName('upper_arm_r')
@@ -107,6 +109,18 @@ export function commanderView(asset, team, teams, heights) {
     actor.showProp('device', phase === 'throw' || phase === 'plant' || (carrying && phase !== 'flight'))
     if (team) return
 
+    const boost = game.boostBeacon
+    satellite.mesh.visible = !!boost
+    if (boost) {
+      if (boost !== lastBoost) {
+        satellite.mesh.position.set(boost.x, 0, boost.z)
+        satellite.mesh.rotation.y = h.angle
+        satellite.mesh.scale.setScalar(1.5)
+        satellite.play('dish_sweep')
+      }
+      satellite.update(dt)
+    }
+    lastBoost = boost
     actor.showProp('dish', !game.rally || phase === 'deploy')
     dish.mesh.visible = !!game.rally
     if (game.rally && lastRally !== game.rally) {
