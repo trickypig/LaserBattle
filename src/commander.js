@@ -1,10 +1,10 @@
 import { isBoost } from './boosts.js'
-import { canSee, distance, fitToField, waypoint } from './field.js'
+import { maps, distance } from './field.js'
 
 // Kept outside the robot lists: a commander navigates cover but cannot be
 // selected as a target, push a unit, absorb damage or count toward victory.
-export function commander(team) {
-  return { team, x: team ? 19 : -19, z: 0, angle: team ? Math.PI / 2 : -Math.PI / 2, task: null }
+export function commander(team, navigation = maps[0].hackers) {
+  return { team, navigation, x: team ? 19 : -19, z: 0, angle: team ? Math.PI / 2 : -Math.PI / 2, task: null }
 }
 
 export const RUN_SPEED = 6.5
@@ -16,7 +16,7 @@ export function steer(hacker, forward, turn, dt) {
   hacker.angle += turn * Math.PI * 0.8 * dt
   if (!forward) return
   const step = forward * RUN_SPEED * dt
-  const next = fitToField({
+  const next = hacker.navigation.fitToField({
     x: hacker.x - Math.sin(hacker.angle) * step,
     z: hacker.z - Math.cos(hacker.angle) * step,
   })
@@ -42,7 +42,7 @@ export function clickOrder(pending, unit) {
 const groundOrder = (mode) => mode === 'move' || mode === 'rally' || isBoost(mode)
 
 export function dispatch(hacker, mode, target) {
-  if (groundOrder(mode)) target = fitToField({ x: target.x, z: target.z })
+  if (groundOrder(mode)) target = hacker.navigation.fitToField({ x: target.x, z: target.z })
   else if (!target || target.hp <= 0 || target.team === hacker.team) return false
   if (hacker.task?.mode === mode && hacker.task.target === target) return true
   hacker.task = { mode, target, phase: 'run', elapsed: 0 }
@@ -65,7 +65,7 @@ export function advanceTask(hacker, dt) {
     return 'lost'
   }
   if (task.phase !== 'flight') {
-    const dest = waypoint(hacker, target)
+    const dest = hacker.navigation.waypoint(hacker, target)
     const d = distance(hacker, dest)
     const direct = dest === target
     if (d > 0) {
@@ -84,7 +84,7 @@ export function advanceTask(hacker, dt) {
       return
     }
     if (task.phase === 'run') transition(task, phase)
-  } else if (!canSee(hacker, target)) {
+  } else if (!hacker.navigation.canSee(hacker, target)) {
     // A homing beacon cannot pass through cover. Find another throwing lane.
     transition(task, 'run')
     return

@@ -1,9 +1,10 @@
+import { createLoot, updateLoot } from './loot.js'
 import { factions, unitProfile } from './factions.js'
 import { BEACON_DURATION, boostFor, boosts, isBoost } from './boosts.js'
 import { firingPosition } from './positioning.js'
 import { updateAttack } from './attack.js'
 import { commander, dispatch, advanceTask, steer } from './commander.js'
-import { canSee, distance, fitToField, waypoint } from './field.js'
+import { maps, distance } from './field.js'
 export { distance } from './field.js'
 
 export const HACK_TIME = 9,
@@ -42,14 +43,25 @@ function recruit(home, faction, [col, z, slot], index) {
   }
 }
 
-export function battle(player = 'night', opponent = player === 'redline' ? 'night' : 'redline') {
+export function battle(player = 'night', opponent = player === 'redline' ? 'night' : 'redline', map = maps[0]) {
   const sides = [factions[player], factions[opponent]]
   if (!sides.every(Boolean) || player === opponent) throw new Error('Choose two different factions')
   const units = sides.flatMap((faction, home) => formation.map((p, i) => recruit(home, faction, p, i)))
+  const scale = map.field.width / maps[0].field.width
+  for (const u of units) {
+    u.x *= scale
+    u.z *= scale
+    map.robots.fitToField(u)
+    u.start = { x: u.x, z: u.z }
+  }
+  const hackers = [commander(0, map.hackers), commander(1, map.hackers)]
+  for (const h of hackers) h.x *= scale
   return {
+    map,
+    ...createLoot(map),
     sides,
     units,
-    hackers: [commander(0), commander(1)],
+    hackers,
     time: 0,
     mode: 'advance',
     focus: null,
@@ -73,6 +85,8 @@ export function cancelOrder(game) {
 
 export function command(game, mode, target) {
   if (game.winner !== null) return false
+  if (isBoost(mode) && !game.inventory[mode]) return false
+  if (mode === 'hack') return hack(game, target)
   if (mode === 'focus' && !game.units.includes(target)) return false
   if (mode === 'focus' || mode === 'rally' || mode === 'move' || isBoost(mode))
     return dispatch(game.hackers[0], mode, target)
@@ -84,6 +98,7 @@ export function command(game, mode, target) {
 export function hack(game, unit, side = 0) {
   if (
     game.winner !== null ||
+    (!side && !game.inventory.hack) ||
     !game.units.includes(unit) ||
     game.time < (side ? game.enemyHack : game.nextHack)
   )
@@ -114,9 +129,11 @@ function updateCommanders(game, live, dt, emit) {
     if (result === 'lost') {
       if (!hacker.team) emit('lost', target)
     } else if (result === 'hack') {
+      if (!hacker.team) game.inventory.hack--
       takeControl(game, target, hacker.team)
       emit(hacker.team ? 'intrusion' : 'hack', target)
     } else if (isBoost(result)) {
+      game.inventory[result]--
       game.boostBeacon = { ...target, mode: result, team: hacker.team, until: game.time + BEACON_DURATION }
       emit(result, target)
     } else {
@@ -126,13 +143,13 @@ function updateCommanders(game, live, dt, emit) {
   }
 }
 
-function targetFor(u, live, focus, pursuing = false) {
+function targetFor(nav, u, live, focus, pursuing = false) {
   let enemy,
     best = Infinity
   for (const v of live) {
     if (v.team === u.team) continue
     const d = distance(u, v)
-    const visible = canSee(u, v)
+    const visible = nav.canSee(u, v)
     // Fire on a clear target before chasing one behind cover.
     if (v === focus && visible && d <= u.reach) return v
     // Avoid diverting the whole formation to chase a temporarily stolen ally.
@@ -148,12 +165,13 @@ function targetFor(u, live, focus, pursuing = false) {
 }
 
 function move(u, game, enemy, dt, live) {
+  const { fitToField, waypoint, canSee } = game.map.robots
   const mode = u.team ? 'advance' : game.mode
   if (mode === 'hold' || !u.speed) return
   const rally = mode === 'rally' && !u.until
   let goal = rally
     ? fitToField({
-        x: game.rally.x + (u.start.x + formationCenter) * 0.76,
+        x: game.rally.x + (u.start.x + formationCenter * game.map.field.width / maps[0].field.width) * 0.76,
         z: game.rally.z + u.start.z * 0.6,
       })
     : mode === 'focus'
@@ -165,7 +183,7 @@ function move(u, game, enemy, dt, live) {
     const plan = u.positionPlan
     if (!plan || plan.enemy !== enemy || plan.team !== u.team || plan.until <= game.time) {
       u.positionPlan = {
-        point: firingPosition(u, enemy, live),
+        point: firingPosition(u, enemy, live, game.map),
         enemy, team: u.team, until: game.time + 0.65,
       }
     }
@@ -187,7 +205,7 @@ function move(u, game, enemy, dt, live) {
   return next
 }
 
-function separate(live) {
+function separate(live, fitToField) {
   for (let i = 0; i < live.length; i++) {
     const u = live[i]
     for (let j = i + 1; j < live.length; j++) {
@@ -222,28 +240,29 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) setOrder(game, 'advance')
   steer(game.hackers[0], forward, turn, dt)
   updateCommanders(game, live, dt, emit)
+  updateLoot(game, emit)
   const destinations = new Map()
   for (const u of live) {
     u.moving = false
     u.hit = Math.max(0, u.hit - dt)
     u.reload -= dt
-    const enemy = targetFor(u, live, null, true)
+    const enemy = targetFor(game.map.robots, u, live, null, true)
     const stride = boostFor(game, u) === 'speed' ? boosts.speed.multiplier : 1
     if (enemy) destinations.set(u, move(u, game, enemy, dt * stride, live))
   }
-  separate(live)
+  separate(live, game.map.robots.fitToField)
   // Check the final positions of both endpoints, including crowd displacement.
   const hits = []
   for (const u of live) {
     // Track one target during windup instead of switching between nearby units.
     const locked = u.attack?.target
     const focus = !u.team && game.focus
-    const aim = targetFor(u, live, focus || (!u.attack?.struck && locked))
+    const aim = targetFor(game.map.robots, u, live, focus || (!u.attack?.struck && locked))
     if (!aim) {
       updateAttack(u, null, dt)
       continue
     }
-    const firing = distance(u, aim) <= u.reach && canSee(u, aim)
+    const firing = distance(u, aim) <= u.reach && game.map.robots.canSee(u, aim)
     const face = firing ? aim : (destinations.get(u) ?? aim)
     const angle = Math.atan2(u.x - face.x, u.z - face.z) - u.angle
     u.angle += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 9)

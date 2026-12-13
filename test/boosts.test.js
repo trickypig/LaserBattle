@@ -11,6 +11,7 @@ function advance(g, seconds) {
 
 test('boost dishes deploy, replace, cancel and expire independently of army orders', () => {
   const g = battle()
+  Object.assign(g.inventory, { power: 1, shield: 1, speed: 1 })
   command(g, 'hold')
   const site = { x: -18, z: 1 }
   assert.equal(clickOrder('power', g.units[8]), 'power')
@@ -23,6 +24,8 @@ test('boost dishes deploy, replace, cancel and expire independently of army orde
   advance(g, 0.5)
   cancelOrder(g)
   assert.equal(g.boostBeacon, first)
+  assert.equal(g.inventory.shield, 1)
+  assert.equal(g.inventory.power, 0)
   command(g, 'speed', site)
   advance(g, 2)
   assert.equal(g.boostBeacon.mode, 'speed')

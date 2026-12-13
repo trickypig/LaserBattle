@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { createHacker, createProp } from './player.js'
 import { durations } from './commander.js'
-import { waypoint, distance } from './field.js'
+import { distance } from './field.js'
 
 // Keep the dashed route on the same corner graph the commander follows.
 function routeLine(color) {
@@ -30,7 +30,7 @@ function routeLine(color) {
       points.setXYZ(count, p.x, 0.085, p.z)
       lengths.setX(count++, length)
       if (p === to) break
-      const next = waypoint(p, to)
+      const next = from.navigation.waypoint(p, to)
       if (next === p) break
       length += distance(p, next)
       p = next

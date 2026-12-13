@@ -1,14 +1,15 @@
-import { canSee, canWalk, distance, fitToField } from './field.js'
+import { maps, distance } from './field.js'
 
 // Sample a firing arc on our side of the target. The wings keep opposite approach
 // lanes, while screening units and ranged units occupy different depths.
-export function firingPosition(unit, enemy, live) {
+export function firingPosition(unit, enemy, live, map = maps[0]) {
+  const { canSee, canWalk, fitToField } = map.robots
   const flank = unit.positioning === 'flank'
   const support = unit.positioning === 'support'
   const wing = Math.sign(unit.start.z) || (unit.index % 2 ? 1 : -1)
   const homeward = unit.team ? 1 : -1
   if (flank && (unit.x - enemy.x) * homeward > unit.reach + 5) {
-    return fitToField({ x: enemy.x + homeward * unit.reach, z: wing * 12.7 })
+    return fitToField({ x: enemy.x + homeward * unit.reach, z: wing * (map.field.limitZ - 0.3) })
   }
 
   const currentRange = distance(unit, enemy)

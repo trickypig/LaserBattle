@@ -30,6 +30,7 @@
           </p>
         </section>
         <div class="match">
+          <button data-map title="Switch map (M)">Neon Boulevard (M)</button>
           <label for="opponent">AI opponent</label>
           <select id="opponent"></select>
           <button id="deploy" disabled>Loading arena</button>
@@ -90,12 +91,13 @@
       </nav>
     </header>
     <main>
+      <button id="battle-map" data-map title="Switch map before battle (M)">Neon Boulevard (M)</button>
       <div id="notice" role="status"></div>
       <div id="boosts" role="group" aria-label="Place a boost beacon">
         <span>Beacon</span>
-        <button data-mode="speed" title="Place a speed beacon (5)">Speed</button>
-        <button data-mode="power" title="Place a power beacon (6)">Power</button>
-        <button data-mode="shield" title="Place a shield beacon (7)">Shield</button>
+        <button data-mode="speed" title="Place a speed beacon (5)">Speed <b class="quantity">0</b></button>
+        <button data-mode="power" title="Place a power beacon (6)">Power <b class="quantity">0</b></button>
+        <button data-mode="shield" title="Place a shield beacon (7)">Shield <b class="quantity">0</b></button>
         <output id="beacon-time" aria-live="off"></output>
       </div>
       <div id="deck">
@@ -126,7 +128,7 @@
             <path
               d="M12 3v4m6-4v4m6-4v4M12 29v4m6-4v4m6-4v4M3 12h4m-4 6h4m-4 6h4m22-12h4m-4 6h4m-4 6h4M20 11l-6 8h8l-6 7"
             /></svg
-          ><span>Hack</span>
+          ><span>Hack</span><b class="quantity">1</b>
         </button>
         <button id="start" disabled>
           <svg viewBox="0 0 20 20"><path d="m4 2 13 8L4 18z" /></svg><span>Loading</span>
@@ -158,7 +160,7 @@
         <p>
           Press V or use the camera button to switch between the battlefield and a view behind your Hacker.
           During battle, use W/S to move forward or back and A/D to turn left or right.
-          Steering cancels the current Hacker task. You can also click empty ground to move. Both Hackers run around buildings and street barriers.
+          Steering cancels the current Hacker task. You can also click empty ground to move. Both Hackers run around buildings and scrap piles.
           Robots only target and damage other robots. Barriers block laser fire.
         </p>
         <p>
@@ -171,6 +173,8 @@
           stolen ally. The 16-second recharge starts on contact.
         </p>
         <p>
+          Run your Hacker to a glowing crate to collect its item. You start with one Override Chip.
+          Hacking consumes a chip, and deploying a boost consumes its satellite.
           Choose a Speed, Power, or Shield beacon (5, 6, or 7), then click the ground. Your Hacker
           deploys a dish that boosts friendly robots inside its ring for 12 seconds. A new dish replaces
           the previous boost. Speed adds 40% movement speed, Power adds 30% damage, and Shield reduces

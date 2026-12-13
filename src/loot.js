@@ -1,0 +1,48 @@
+import { distance, maps } from './field.js'
+import { boosts } from './boosts.js'
+
+export const lootNames = {
+  hack: 'Override Chip',
+  speed: 'Speed satellite',
+  power: 'Power satellite',
+  shield: 'Shield satellite',
+}
+const items = Object.keys(lootNames)
+export const lootColor = item => boosts[item]?.color ?? '#ffcf62'
+const sites = [[-20, -4], [-18, 4], [-12, -12], [-10, 5], [-2, -7], [1, 11],
+  [5, 5.5], [12, -5], [19, 1], [22, 11]]
+
+export function createLoot(map = maps[0]) {
+  return {
+    inventory: { hack: 1, speed: 0, power: 0, shield: 0 },
+    crates: (map.crateSites ?? sites).map(([x, z], i) => {
+      const scale = map.field.width / maps[0].field.width
+      const site = map.crateSites ? { x, z } : map === maps[1] && (i === 4 || i === 5)
+        ? { x: 0, z: i === 4 ? -9 : 9 }
+        : map.hackers.fitToField({ x: x * scale, z: z * scale })
+      return { ...site, item: null, until: 0 }
+    }),
+    nextCrate: 3,
+  }
+}
+
+export function updateLoot(game, emit, random = Math.random) {
+  for (const crate of game.crates) {
+    if (!crate.item) continue
+    if (game.time >= crate.until) crate.item = null
+    else if (distance(game.hackers[0], crate) <= 1.15) {
+      const item = crate.item
+      crate.item = null
+      game.inventory[item]++
+      emit('pickup', item)
+    }
+  }
+  if (game.time < game.nextCrate) return
+  const inactive = game.crates.filter(c => !c.item)
+  if (inactive.length) {
+    const crate = inactive[Math.floor(random() * inactive.length)]
+    crate.item = items[Math.floor(random() * items.length)]
+    crate.until = game.time + 18
+  }
+  game.nextCrate = game.time + 4 + random() * 3
+}

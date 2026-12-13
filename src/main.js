@@ -1,5 +1,7 @@
 import './style.css'
 import './setup.css'
+import { maps } from './field.js'
+import { lootNames } from './loot.js'
 import { boosts, isBoost } from './boosts.js'
 import { battle, cancelOrder, command, hack, tick } from './battle.js'
 import { clickOrder, durations } from './commander.js'
@@ -54,6 +56,13 @@ try {
   if (skinNames.includes(saved)) outfit = saved
 } catch { /* Storage can be unavailable in private browsing. */ }
 
+let mapIndex = 0
+function cycleMap() {
+  mapIndex = (mapIndex + 1) % maps.length
+  for (const button of document.querySelectorAll('[data-map]')) button.textContent = maps[mapIndex].name + ' (M)'
+  if ($('#setup').hidden) reset()
+}
+for (const button of document.querySelectorAll('[data-map]')) button.onclick = cycleMap
 let player = 'night'
 function refreshAvatar() {
   if (!view) return
@@ -160,13 +169,19 @@ function status() {
   }
   const task = game.hackers[0].task
   for (const btn of orders) {
+    const mode = btn.dataset.mode
+    if (Object.hasOwn(lootNames, mode)) {
+      const count = game.inventory[mode]
+      btn.disabled = !count || (mode === 'hack' && game.time < game.nextHack)
+      btn.querySelector('.quantity').textContent = count
+      btn.title = lootNames[mode] + ' ? ' + count
+    }
     btn.classList.toggle('active', btn.dataset.mode === (pending || game.mode))
     btn.classList.toggle('underway', btn.dataset.mode === task?.mode)
   }
   const wait = Math.ceil(game.nextHack - game.time)
   const beacon = game.boostBeacon
   $('#beacon-time').textContent = beacon ? boosts[beacon.mode].label + ' ' + Math.ceil(beacon.until - game.time) + 's' : ''
-  $('[data-mode=hack]').disabled = wait > 0
   $('[data-mode=hack] span').textContent = wait > 0 ? wait + 's' : 'Hack'
   field.style.cursor = pending ? 'crosshair' : hover ? 'pointer' : 'default'
   const notice = pending
@@ -181,7 +196,7 @@ function status() {
   if ($('#notice').textContent !== notice) $('#notice').textContent = notice
 }
 function choose(mode) {
-  if (!view || modal.open || (mode === 'hack' && game.nextHack > game.time)) return
+  if (!view || modal.open || game.inventory[mode] === 0 || (mode === 'hack' && game.nextHack > game.time)) return
   hint = null
   tone(410, 670)
   if (mode === 'advance' || mode === 'hold') {
@@ -207,12 +222,13 @@ field.onpointerleave = () => (hover = null)
 field.onclick = (e) => {
   if (!view || modal.open) return
   const unit = view.pick(game, e.clientX, e.clientY, !!pending)
-  const mode = clickOrder(pending, unit)
+  const crate = !pending && view.pickCrate(game, e.clientX, e.clientY)
+  const mode = crate ? 'move' : clickOrder(pending, unit)
   if (mode === 'hack') {
     if (!hack(game, unit)) return
     tone(390, 560)
   } else if (mode === 'rally' || mode === 'move' || isBoost(mode)) {
-    const p = view.point(e.clientX, e.clientY)
+    const p = crate || view.point(e.clientX, e.clientY)
     if (!p) return
     command(game, mode, p)
     tone(500, mode === 'move' ? 600 : 780)
@@ -245,6 +261,7 @@ function begin() {
   running = true
   $('#change').hidden = true
   start.hidden = true
+  $('#battle-map').hidden = true
   previous = performance.now()
 }
 start.onclick = begin
@@ -290,7 +307,8 @@ $('#pause').onclick = () => menu('pause')
 $('#help').onclick = () => menu('help')
 function reset() {
   held.clear()
-  game = battle(player, opponent.value)
+  game = battle(player, opponent.value, maps[mapIndex])
+  $('#battle-map').hidden = false
   panels.forEach((panel, i) => {
     const side = game.sides[i]
     panel.style.setProperty('--team', side.color)
@@ -325,7 +343,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && running && !modal.open) menu('pause')
 })
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || modal.open || !$('#setup').hidden) return
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return
+  if (e.code === 'KeyM' && (!running || !$('#setup').hidden)) {
+    cycleMap()
+    return
+  }
+  if (!$('#setup').hidden) return
   if (running && movementCodes.has(e.code)) {
     e.preventDefault()
     held.add(e.code)
@@ -342,6 +365,10 @@ window.addEventListener('keydown', (e) => {
   }
 })
 function event(type, u, v) {
+  if (type === 'pickup') {
+    tone(620, 1250)
+    return notify('Collected ' + lootNames[u])
+  }
   if (isBoost(type)) {
     tone(520, 950)
     return notify(boosts[type].label + ' beacon online')

@@ -101,6 +101,7 @@ test('hack changes allegiance and targets, expires, then recharges', () => {
   play(g, 1)
   assert.equal(bot.team, 1)
   assert.equal(bot.until, 0)
+  g.inventory.hack = 1 // A second chip is still subject to the cooldown.
   assert.equal(hack(g, g.units[9]), false)
   play(g, COOLDOWN - HACK_TIME)
   assert.equal(hack(g, g.units[9]), true)
@@ -202,6 +203,7 @@ test('time limit compares surviving original armor, including borrowed units', (
 test('an unattended match ends and well-timed hacks change the outcome', () => {
   const g = battle(),
     player = battle()
+  player.inventory.hack = 8 // Exercise a match with enough chips for repeated hacks.
   play(g, LIMIT)
   assert.equal(g.winner, 1)
   for (let i = 0; i < LIMIT && player.winner === null; i++) {

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { lootColor } from './loot.js'
 import { cityBuildings } from './buildings.js'
 import { field, obstacles } from './field.js'
 
@@ -274,48 +275,88 @@ function deck(colors) {
   return texture(c)
 }
 
-// Each barricade uses the same footprint as simulation cover. Batch the
-// plated sides, inset vents, luminous seams and hazard markings into one draw.
-export function barricades(streetView = { value: false }) {
-  const parts = []
-  for (const block of obstacles) {
-    if (block.height) continue
-    const across = block.width > block.depth
-    const length = Math.max(block.width, block.depth)
-    const width = Math.min(block.width, block.depth)
-    function plate(x, y, z, w, h, d, color, tilt = 0) {
-      const part = new T.Object3D()
-      part.position.set(x, y, z)
-      part.rotation.z = tilt
-      part.scale.set(w, h, d)
-      if (!across) {
-        part.position.set(z, y, -x)
-        part.rotateOnWorldAxis(new T.Vector3(0, 1, 0), Math.PI / 2)
-      }
-      part.position.x += block.x
-      part.position.z += block.z
-      part.updateMatrix()
-      parts.push({ matrix: part.matrix, color: new T.Color(color).convertLinearToSRGB() })
+function plates(parts, block) {
+  const across = block.width > block.depth
+  return function plate(x, y, z, w, h, d, color, tilt = 0) {
+    const part = new T.Object3D()
+    part.position.set(x, y, z)
+    part.rotation.z = tilt
+    part.scale.set(w, h, d)
+    if (!across) {
+      part.position.set(z, y, -x)
+      part.rotateOnWorldAxis(new T.Vector3(0, 1, 0), Math.PI / 2)
     }
-    const amber = 0xffb431
-    plate(0, 0.16, 0, length, 0.32, width, 0x252d4c)
-    plate(0, 1.44, 0, length - 0.14, 2.28, width - 0.16, 0x10172e)
-    plate(0, 2.62, 0, length, 0.2, width, 0x475575)
-    plate(0, 2.76, 0, length - 0.24, 0.1, width - 0.28, 0x1b2643)
-    for (const side of [-1, 1]) {
-      const end = side * (length / 2 - 0.26)
-      const edge = side * (width / 2 - 0.04)
-      plate(end, 1.42, 0, 0.5, 2.24, width, 0x354264)
-      plate(end, 2.83, 0, 0.13, 0.05, width - 0.48, amber)
-      plate(0, 1.38, edge, length - 1.3, 1.34, 0.065, 0x28365b)
-      plate(0, 0.49, edge, length - 1, 0.08, 0.07, amber)
-      plate(0, 2.36, edge, length - 1, 0.11, 0.07, amber)
-      plate(0, 2.82, side * (width / 2 - 0.32), length - 1, 0.055, 0.09, amber)
-      plate(side * (length / 2 - 0.01), 1.48, 0, 0.04, 1.44, 0.18, amber)
-      for (let i = -1; i <= 1; i++) plate(i * 0.48, 1.4, edge, 0.2, 0.73, 0.08, amber, -0.45)
-    }
-    for (let x = -0.9; x <= 0.91; x += 0.3) plate(x, 2.83, 0, 0.14, 0.055, width - 0.98, 0x080d1a)
+    part.position.x += block.x
+    part.position.z += block.z
+    part.updateMatrix()
+    parts.push({ matrix: part.matrix, color: new T.Color(color).convertLinearToSRGB() })
   }
+}
+
+export function pickupCrate() {
+  const parts = []
+  const length = 5.6, width = 2.4
+  const block = { x: 0, z: 0, width: length, depth: width }
+  const lidParts = []
+  const lidPlate = plates(lidParts, block)
+  const plate = plates(parts, block)
+  const amber = 0xffb431
+  plate(0, 0.16, 0, length, 0.32, width, 0x252d4c)
+  plate(0, 0.39, 0, length - 0.14, 0.3, width - 0.16, 0x10172e)
+  for (const side of [-1, 1]) {
+    plate(0, 1.44, side * (width / 2 - 0.14), length - 0.14, 2.28, 0.16, 0x10172e)
+    plate(side * (length / 2 - 0.14), 1.44, 0, 0.16, 2.28, width - 0.16, 0x10172e)
+  }
+  lidPlate(0, 2.62, 0, length, 0.2, width, 0x475575)
+  lidPlate(0, 2.76, 0, length - 0.24, 0.1, width - 0.28, 0x1b2643)
+  for (const side of [-1, 1]) {
+    const end = side * (length / 2 - 0.26)
+    const edge = side * (width / 2 - 0.04)
+    plate(end, 1.42, 0, 0.5, 2.24, width, 0x354264)
+    lidPlate(end, 2.83, 0, 0.13, 0.05, width - 0.48, amber)
+    plate(0, 1.38, edge, length - 1.3, 1.34, 0.065, 0x28365b)
+    plate(0, 0.49, edge, length - 1, 0.08, 0.07, amber)
+    plate(0, 2.36, edge, length - 1, 0.11, 0.07, amber)
+    lidPlate(0, 2.82, side * (width / 2 - 0.32), length - 1, 0.055, 0.09, amber)
+    plate(side * (length / 2 - 0.01), 1.48, 0, 0.04, 1.44, 0.18, amber)
+    for (let i = -1; i <= 1; i++) plate(i * 0.48, 1.4, edge, 0.2, 0.73, 0.08, amber, -0.45)
+  }
+  for (let x = -0.9; x <= 0.91; x += 0.3) lidPlate(x, 2.83, 0, 0.14, 0.055, width - 0.98, 0x080d1a)
+  const mesh = new T.Group()
+  mesh.scale.setScalar(0.25)
+  const body = batch(parts)
+  const hinge = new T.Group()
+  hinge.position.set(0, 2.52, -width / 2)
+  const lid = batch(lidParts, body.material)
+  lid.position.copy(hinge.position).negate()
+  hinge.add(lid)
+  const glow = new T.MeshBasicMaterial({ color: 0xffffff })
+  const tray = new T.Mesh(new T.BoxGeometry(length - 0.75, 0.12, width - 0.6), glow)
+  tray.position.y = 1.85
+  const core = new T.Mesh(new T.OctahedronGeometry(0.59), glow)
+  mesh.add(body, hinge, tray, core)
+
+  const tint = new T.Color()
+  let progress = 0
+  function update(item, dt, time) {
+    progress = T.MathUtils.clamp(progress + (item ? 1 : -1) * dt * 1.8, 0, 1)
+    const open = progress * progress * (3 - 2 * progress)
+    hinge.rotation.x = -1.68 * open
+    body.material.color.setScalar(0.22 + open * 1.22)
+    core.visible = tray.visible = open > 0
+    if (!open) return
+    if (item) tint.set(lootColor(item))
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5)
+    // Charge the tray as the seal breaks, then raise a hovering loot signal above it.
+    core.position.y = 1.9 + open * (2.2 + 0.25 * pulse)
+    core.rotation.y = time * 2
+    core.scale.setScalar(open * (0.85 + 0.25 * pulse))
+    glow.color.copy(tint).multiplyScalar(open * (1.4 + pulse))
+  }
+  return { mesh, update }
+}
+
+function batch(parts, material = new T.MeshBasicMaterial({ vertexColors: true })) {
   const geometry = new T.BoxGeometry()
   const normals = geometry.attributes.normal,
     shades = []
@@ -326,15 +367,40 @@ export function barricades(streetView = { value: false }) {
   geometry.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
   const mesh = new T.InstancedMesh(
     geometry,
-    new T.MeshBasicMaterial({ vertexColors: true }),
+    material,
     parts.length,
   )
   parts.forEach(({ matrix, color }, i) => {
     mesh.setMatrixAt(i, matrix)
     mesh.setColorAt(i, color)
   })
+  return mesh
+}
+
+export function barricades(streetView = { value: false }, blocks = obstacles) {
+  const parts = []
+  for (const block of blocks.filter(b => !b.height)) {
+    const plate = plates(parts, block)
+    // Broken chassis panels, strapped battery modules and exposed bus bars.
+    plate(0, 0.16, 0, block.depth, 0.32, block.width, 0x31333e)
+    for (let i = 0; i < 5; i++) {
+      const x = i - 2
+      const lean = Math.sin(i * 3 + block.x) * 0.19
+      plate(x, 0.55, 0, 0.94, 0.65, 2.18, 0x454956, lean)
+      plate(x + 0.05, 1.03, -0.28, 1.12, 0.33, 1.45, 0x62545a, -lean)
+      plate(x, 0.96, 0.68, 0.73, 0.63, 0.75, 0x283c42, lean)
+      for (const strap of [-0.24, 0.24])
+        plate(x + strap, 1.03, 0.69, 0.075, 0.67, 0.76, 0x879186, lean)
+      plate(x, 1.28, 0.7, 0.19, 0.08, 0.66, 0x85cd98)
+    }
+    plate(-0.56, 1.58, -0.17, 2.8, 0.22, 1.5, 0x756575, 0.16)
+    plate(0.58, 1.75, -0.23, 1.76, 0.72, 1.18, 0x394255, -0.21)
+    for (let i = 0; i < 6; i++)
+      plate(0.04 + i * 0.19, 1.95 - i * 0.04, 0.38, 0.09, 0.27, 0.07, 0xa68467, -0.21)
+  }
+  const mesh = batch(parts)
   const cover = new T.Group()
-  cover.add(mesh, cityBuildings(obstacles.filter(block => block.height), streetView))
+  cover.add(mesh, cityBuildings(blocks.filter(block => block.height), streetView))
   return cover
 }
 

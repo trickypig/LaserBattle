@@ -41,7 +41,9 @@ menu or after a match to return to the selection screen.
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
 | 3 | Rally | Run to the selected spot and deploy a satellite dish to call the formation |
 | 4 | Focus | Close to within five units and toss a homing beacon onto an enemy. Clicking an enemy directly also works |
+| 5 / 6 / 7 | Speed / Power / Shield | Deploy one matching satellite from inventory |
 | H | Hack | Approach within 1.35 units and plant a device to borrow a robot for nine seconds or reclaim a stolen ally |
+| M | Cycle map before battle | Cycle through Neon Boulevard, Switchback District and Lantern Grid. Lantern Grid has four east?west routes, staggered cross streets and Hacker-only service passages. |
 | V | Switch camera | Toggle between the battlefield overview and a close view behind your Hacker |
 | Esc | Cancel or pause | Cancel target selection or a pending Hacker action, otherwise open the pause menu |
 
@@ -50,6 +52,8 @@ previous order until the dish is placed or the beacon lands. A new assignment
 replaces the pending one. Right-click to cancel. Advance and Hold are immediate.
 Manual steering cancels the current Hacker assignment and keeps the army order.
 Opening assignments start when the battle begins.
+
+You start with one Override Chip and no satellites. Run to a lit crate to collect its item, or click the crate to send your Hacker. Action buttons show your stock. A completed hack spends one chip, and a completed boost deployment spends one matching satellite.
 
 Both Hackers must reach a robot and complete the plant to change its allegiance.
 The player's 16-second cooldown starts on success. If a target dies or rejoins

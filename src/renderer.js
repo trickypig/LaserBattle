@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { BEACON_RADIUS, BEACON_DURATION, boosts, boostFor } from './boosts.js'
-import { arena, barricades } from './arena.js'
-import { field, canSee, distance, obstacles } from './field.js'
+import { lootColor } from './loot.js'
+import { arena, barricades, pickupCrate } from './arena.js'
+import { maps, distance } from './field.js'
 import { types } from './factions.js'
 import { attackPose } from './attack.js'
 import { createHacker, loadHackerAsset } from './player.js'
@@ -273,7 +274,10 @@ export async function createView(canvas) {
   const stage = new T.Scene(),
     robots = new T.Scene()
   const streetView = { value: false }
-  const cover = barricades(streetView)
+  let activeMap = maps[0]
+  let field = activeMap.field
+  let cover = barricades(streetView)
+  const mapCovers = new Map([[activeMap, cover]])
   robots.add(cover)
   const overview = new T.PerspectiveCamera(29, 1, 0.5, 240)
   const shoulder = new T.PerspectiveCamera(62, 1, 0.08, 240)
@@ -282,10 +286,11 @@ export async function createView(canvas) {
   let overviewHorizon
   const boom = new T.Ray()
   const hit = new T.Vector3()
-  const coverBounds = obstacles.map(({ x, z, width, depth, height }) => new T.Box3(
+  const boundsFor = map => map.obstacles.map(({ x, z, width, depth, height }) => new T.Box3(
     new T.Vector3(x - width / 2 - 0.2, 0, z - depth / 2 - 0.2),
     new T.Vector3(x + width / 2 + 0.2, height ?? 3.2, z + depth / 2 + 0.2),
   ))
+  let coverBounds = boundsFor(activeMap)
   function follow(hacker, dt) {
     heading ??= hacker.angle
     const turn = hacker.angle - heading
@@ -304,7 +309,9 @@ export async function createView(canvas) {
     horizon.value = project(hacker.x - 90 * backX, 0, hacker.z - 90 * backZ).y / innerHeight
   }
   const reflection = new T.WebGLRenderTarget(1, 1)
-  const { horizon, setColors } = arena(stage, reflection.texture)
+  const streetscape = new T.Group()
+  stage.add(streetscape)
+  const { horizon, setColors } = arena(streetscape, reflection.texture)
   const teams = [new T.Color(), new T.Color()]
   const bloom = post(renderer)
   const assets = {}
@@ -328,8 +335,15 @@ export async function createView(canvas) {
     reflection.setSize(w >> 1, h >> 1)
     overview.aspect = aspect
     const width = Math.max(field.width + 7, (field.depth + 1) * aspect)
-    const dist = width / (2 * Math.tan((0.5 * overview.fov * Math.PI) / 180) * aspect)
     const pitch = T.MathUtils.degToRad(Math.min(52, 58 / aspect))
+    const tangent = Math.tan(T.MathUtils.degToRad(overview.fov / 2))
+    let dist = width / (2 * tangent * aspect)
+    if (activeMap !== maps[0]) {
+      const nearEdge = field.depth / 2 * Math.cos(pitch)
+      dist = Math.max(dist, nearEdge + (field.width / 2 + 2) / (tangent * aspect),
+        nearEdge + (field.depth / 2 * Math.sin(pitch) + 2) / (0.90 * tangent))
+    }
+    overview.far = Math.max(240, dist + field.depth)
     overview.position.set(0, dist * Math.sin(pitch), dist * Math.cos(pitch))
     overview.lookAt(0, 0, 0)
     overview.setViewOffset(w, h, 0, -0.035 * h, w, h)
@@ -385,9 +399,21 @@ export async function createView(canvas) {
   const perimeter = band(BEACON_RADIUS - 0.09, BEACON_RADIUS)
   const wave = band(BEACON_RADIUS - 0.3, BEACON_RADIUS)
   stage.add(beaconField)
+  const crateViews = []
   const effects = []
   let matchup
   function deploy(game, outfit) {
+    if (activeMap !== game.map) {
+      robots.remove(cover)
+      activeMap = game.map
+      field = activeMap.field
+      if (!mapCovers.has(activeMap)) mapCovers.set(activeMap, barricades(streetView, activeMap.obstacles))
+      cover = mapCovers.get(activeMap)
+      robots.add(cover)
+      coverBounds = boundsFor(activeMap)
+      streetscape.scale.set(field.width / maps[0].field.width, 1, field.depth / maps[0].field.depth)
+      resize()
+    }
     commanders[0].visual.setSkin(outfit)
     heading = undefined
     lastPreview = ''
@@ -400,6 +426,23 @@ export async function createView(canvas) {
       teams.forEach((color, i) => color.copy(paint(colors[i])))
       rally.material.uniforms.color.value = teams[0]
     }
+    game.crates.forEach((crate, i) => {
+      if (crateViews[i]) {
+        crateViews[i].mesh.position.set(crate.x, 0, crate.z)
+        crateViews[i].ring.position.set(crate.x, 0.045, crate.z)
+        crateViews[i].update(null, 1, 0)
+        return
+      }
+      const { mesh, update } = pickupCrate()
+      mesh.userData.crateIndex = i
+      mesh.position.set(crate.x, 0, crate.z)
+      const ring = pad()
+      ring.position.set(crate.x, 0.045, crate.z)
+      ring.material.uniforms.selected.value = 1
+      robots.add(mesh)
+      stage.add(ring)
+      crateViews.push({ mesh, ring, update })
+    })
     game.units.forEach((unit, i) => {
       const model = (models[i] ??= makeMarker())
       if (model.bot) {
@@ -530,6 +573,15 @@ export async function createView(canvas) {
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       label.style.color = game.sides[team].color
     })
+    game.crates.forEach((crate, i) => {
+      const { update, ring } = crateViews[i]
+      ring.visible = !!crate.item
+      update(crate.item, dt, game.time)
+      if (crate.item) {
+        ring.material.uniforms.color.value.set(lootColor(crate.item))
+        ring.scale.setScalar(3.9 + 0.45 * Math.sin(t * 5))
+      }
+    })
     destination.visible = !!task
     if (task) {
       destination.position.set(task.target.x, 0.055, task.target.z)
@@ -558,7 +610,7 @@ export async function createView(canvas) {
         const nearby = game.units.filter(
           (ally) => !ally.team && ally.hp > 0 && distance(ally, u) <= ally.reach,
         )
-        if (nearby.length && !nearby.some((ally) => canSee(ally, u))) label = 'IN COVER'
+        if (nearby.length && !nearby.some((ally) => game.map.robots.canSee(ally, u))) label = 'IN COVER'
       }
       const boost = boostFor(game, u)
       if (boost) label = [label, boosts[boost].label.toUpperCase()].filter(Boolean).join(' ? ')
@@ -629,6 +681,15 @@ export async function createView(canvas) {
   return {
     draw,
     portrait,
+    pickCrate(game, x, y) {
+      ray.setFromCamera({ x: 2 * x / innerWidth - 1, y: 1 - 2 * y / innerHeight }, camera)
+      const hits = ray.intersectObjects(crateViews.map(v => v.mesh))
+      if (!hits.length) return
+      let part = hits[0].object
+      while (part.userData.crateIndex === undefined) part = part.parent
+      const crate = game.crates[part.userData.crateIndex]
+      if (crate.item && !hiddenByCover(crate.x, 0.4, crate.z)) return crate
+    },
     toggleCamera(game) {
       camera = camera === overview ? shoulder : overview
       streetView.value = camera === shoulder
