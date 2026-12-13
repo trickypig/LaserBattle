@@ -35,3 +35,19 @@ test('lit crates award each loot type once and expired crates award nothing', ()
     assert.equal(g.inventory[item], before + 1)
   }
 })
+
+test('a capture keeps the crate out of rotation until its lid closes', () => {
+  const g = battle()
+  const crate = g.crates[0]
+  Object.assign(g.hackers[0], { x: crate.x, z: crate.z })
+  crate.item = 'shield'
+  crate.until = 20
+  g.nextCrate = g.time
+  updateLoot(g, () => {}, () => 0)
+  assert.deepEqual(crate.capture, { item: 'shield', start: 0 })
+  assert.equal(crate.item, null)
+  assert.equal(g.inventory.shield, 1)
+  g.time = 2
+  updateLoot(g, assert.fail)
+  assert.equal(crate.capture, null)
+})

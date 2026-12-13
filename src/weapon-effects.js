@@ -1,0 +1,114 @@
+import * as T from 'three'
+
+const weapons = {
+  bastion: 'cannon', cyclops: 'cannon', trihorn: 'cannon',
+  stalker: 'rail', reaper: 'rail', viper: 'rail',
+  enforcer: 'burst', dragonfly: 'burst', mantis: 'burst',
+  centipede: 'lance', stegosaur: 'lance', raptor: 'lance',
+}
+const styles = {
+  cannon: { width: 0.22, length: 2.8, travel: 0.12, sparks: 16 },
+  rail:   { width: 0.065, length: Infinity, travel: 0, sparks: 10 },
+  burst:  { width: 0.095, length: 0.95, travel: 0.085, sparks: 5 },
+  lance:  { width: 0.13, length: 2, travel: 0.08, sparks: 8 },
+}
+const up = new T.Vector3(0, 1, 0)
+const white = new T.Color(2.2, 2.2, 2.2)
+const hot = new T.Color(1.8, 0.54, 0.09)
+
+// Two instanced draws cover every bolt and ember, including simultaneous volleys.
+export function weaponEffects(scene) {
+  const transform = new T.Object3D()
+  const color = new T.Color()
+  const path = new T.Vector3()
+  function batch(geometry, capacity) {
+    const mesh = new T.InstancedMesh(geometry, new T.MeshBasicMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }), capacity)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.count = 0
+    mesh.frustumCulled = false
+    scene.add(mesh)
+    return mesh
+  }
+  const beams = batch(new T.CylinderGeometry(1, 1, 1, 8), 192)
+  const embers = batch(new T.OctahedronGeometry(1), 768)
+  const shots = [], particles = []
+  function stamp(mesh, tint) {
+    if (mesh.count >= mesh.instanceMatrix.count) return
+    transform.updateMatrix()
+    mesh.setMatrixAt(mesh.count, transform.matrix)
+    mesh.setColorAt(mesh.count++, tint)
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.instanceColor.needsUpdate = true
+  }
+  function fire(unit, origin, target, tint) {
+    const style = styles[weapons[unit.type]]
+    const direction = target.clone().sub(origin)
+    const distance = direction.length()
+    if (distance < 0.001) return
+    direction.divideScalar(distance)
+    const orientation = new T.Quaternion().setFromUnitVectors(up, direction)
+    const twin = weapons[unit.type] === 'burst'
+    for (let i = 0; i < (twin ? 2 : 1); i++) {
+      const start = origin.clone()
+      if (twin) start.addScaledVector(path.crossVectors(up, direction), i ? 0.15 : -0.15)
+      // A short approach to the near armor face keeps the flash outside the body.
+      const range = Math.max(distance * 0.6, distance - 0.48)
+      shots.push({ start, direction, orientation, range, style, tint: tint.clone(),
+        width: style.width * Math.sqrt(unit.damage / 7), age: -i * 0.07, impacted: false })
+    }
+  }
+  function impact(shot) {
+    const point = shot.start.clone().addScaledVector(shot.direction, shot.range)
+    for (let i = 0; i < shot.style.sparks; i++) {
+      const velocity = new T.Vector3().randomDirection().multiplyScalar(3 + Math.random() * 5)
+      velocity.addScaledVector(shot.direction, -2.4)
+      velocity.y = Math.abs(velocity.y) + 1.5
+      const duration = 0.24 + Math.random() * 0.28
+      particles.push({ pos: point.clone(), velocity, age: 0, duration,
+        width: 0.028 + Math.random() * 0.035, tint: i % 3 ? hot : shot.tint })
+    }
+  }
+  function update(dt) {
+    beams.count = embers.count = 0
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const shot = shots[i]
+      shot.age += dt
+      if (shot.age < 0) continue
+      const { style, range, width } = shot
+      const after = shot.age - style.travel
+      if (after >= 0 && !shot.impacted) {
+        impact(shot)
+        shot.impacted = true
+      }
+      const fade = 1 - Math.max(0, after) / (style.travel ? 0.075 : 0.16)
+      if (fade <= 0) { shots.splice(i, 1); continue }
+      const head = style.travel ? range * Math.min(1, shot.age / style.travel) : range
+      const length = Math.min(head, style.length) * fade
+      transform.position.copy(shot.start).addScaledVector(shot.direction, head - length / 2)
+      transform.quaternion.copy(shot.orientation)
+      transform.scale.set(width * 1.8, length, width * 1.8)
+      stamp(beams, color.copy(shot.tint).multiplyScalar(0.65 * fade))
+      transform.scale.set(width * 0.58, length, width * 0.58)
+      stamp(beams, color.copy(white).multiplyScalar(fade))
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]
+      p.age += dt
+      if (p.age >= p.duration || p.pos.y <= 0) { particles.splice(i, 1); continue }
+      const life = 1 - p.age / p.duration
+      p.velocity.y -= 19 * dt
+      p.pos.addScaledVector(p.velocity, dt)
+      transform.position.copy(p.pos)
+      transform.quaternion.setFromUnitVectors(up, path.copy(p.velocity).normalize())
+      transform.scale.set(p.width * life, 0.035 + p.velocity.length() * 0.031 * life, p.width * life)
+      stamp(embers, color.copy(p.tint).lerp(white, life ** 3).multiplyScalar(life))
+    }
+  }
+  function clear() {
+    shots.length = particles.length = 0
+    beams.count = embers.count = 0
+  }
+  return { fire, update, clear }
+}

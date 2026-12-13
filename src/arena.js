@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { lootColor } from './loot.js'
+import { CAPTURE_DURATION, lootColor } from './loot.js'
 import { cityBuildings } from './buildings.js'
 import { field, obstacles } from './field.js'
 
@@ -333,25 +333,47 @@ export function pickupCrate() {
   const glow = new T.MeshBasicMaterial({ color: 0xffffff })
   const tray = new T.Mesh(new T.BoxGeometry(length - 0.75, 0.12, width - 0.6), glow)
   tray.position.y = 1.85
-  const core = new T.Mesh(new T.OctahedronGeometry(0.59), glow)
-  mesh.add(body, hinge, tray, core)
+  const ribbons = Array.from({ length: 30 }, (_, i) => {
+    const angle = i * 2.4 + Math.random() * 0.4
+    const spread = 2 + Math.random() * 4.5
+    return { vx: Math.cos(angle) * spread, vz: Math.sin(angle) * spread,
+      vy: 10 + Math.random() * 6, spin: 5 + Math.random() * 8 }
+  })
+  const confetti = new T.InstancedMesh(new T.PlaneGeometry(0.52, 0.25),
+    new T.MeshBasicMaterial({ side: T.DoubleSide }), ribbons.length)
+  const palette = [0xff509a, 0x53efff, 0xffdc56, 0xa18aff, 0x81ff76]
+  ribbons.forEach((_, i) => confetti.setColorAt(i, new T.Color(palette[i % palette.length])))
+  confetti.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  confetti.frustumCulled = false
+  confetti.visible = false
+  // Decorative particles should never intercept a click on another crate.
+  confetti.raycast = () => {}
+  const flake = new T.Object3D()
+  mesh.add(body, hinge, tray, confetti)
 
-  const tint = new T.Color()
-  let progress = 0
-  function update(item, dt, time) {
-    progress = T.MathUtils.clamp(progress + (item ? 1 : -1) * dt * 1.8, 0, 1)
-    const open = progress * progress * (3 - 2 * progress)
+  function update(crate, time) {
+    const capture = crate.capture
+    const age = capture ? time - capture.start : 0
+    const open = capture ? T.MathUtils.smoothstep(age, 0, 0.32)
+      * (1 - T.MathUtils.smoothstep(age, 1.05, CAPTURE_DURATION)) : 0
     hinge.rotation.x = -1.68 * open
-    body.material.color.setScalar(0.22 + open * 1.22)
-    core.visible = tray.visible = open > 0
-    if (!open) return
-    if (item) tint.set(lootColor(item))
     const pulse = 0.5 + 0.5 * Math.sin(time * 5)
-    // Charge the tray as the seal breaks, then raise a hovering loot signal above it.
-    core.position.y = 1.9 + open * (2.2 + 0.25 * pulse)
-    core.rotation.y = time * 2
-    core.scale.setScalar(open * (0.85 + 0.25 * pulse))
-    glow.color.copy(tint).multiplyScalar(open * (1.4 + pulse))
+    body.material.color.setScalar(crate.item ? 1 + pulse * 0.45 : 0.22 + open * 1.22)
+    tray.visible = open > 0
+    if (capture) glow.color.set(lootColor(capture.item)).multiplyScalar(open * (1.4 + pulse))
+
+    const flight = age - 0.24
+    confetti.visible = !!capture && flight >= 0 && flight < 1.1
+    if (!confetti.visible) return
+    const size = 1 - T.MathUtils.smoothstep(flight, 0.74, 1.1)
+    ribbons.forEach(({ vx, vy, vz, spin }, i) => {
+      flake.position.set(vx * flight, Math.max(0.08, 2.6 + vy * flight - 13 * flight * flight), vz * flight)
+      flake.rotation.set(spin * flight + i, i + flight * 2, spin * flight)
+      flake.scale.setScalar(size)
+      flake.updateMatrix()
+      confetti.setMatrixAt(i, flake.matrix)
+    })
+    confetti.instanceMatrix.needsUpdate = true
   }
   return { mesh, update }
 }

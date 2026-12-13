@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { weaponEffects } from './weapon-effects.js'
 import { BEACON_RADIUS, BEACON_DURATION, boosts, boostFor } from './boosts.js'
 import { lootColor } from './loot.js'
 import { arena, barricades, pickupCrate } from './arena.js'
@@ -400,6 +401,7 @@ export async function createView(canvas) {
   const wave = band(BEACON_RADIUS - 0.3, BEACON_RADIUS)
   stage.add(beaconField)
   const crateViews = []
+  const weapons = weaponEffects(robots)
   const effects = []
   let matchup
   function deploy(game, outfit) {
@@ -417,6 +419,7 @@ export async function createView(canvas) {
     commanders[0].visual.setSkin(outfit)
     heading = undefined
     lastPreview = ''
+    weapons.clear()
     for (const fx of effects) fx.life = 0
     const colors = game.sides.map((side) => side.color)
     const accents = game.sides.map((side) => paint(side.accent))
@@ -430,7 +433,7 @@ export async function createView(canvas) {
       if (crateViews[i]) {
         crateViews[i].mesh.position.set(crate.x, 0, crate.z)
         crateViews[i].ring.position.set(crate.x, 0.045, crate.z)
-        crateViews[i].update(null, 1, 0)
+        crateViews[i].update(crate, game.time)
         return
       }
       const { mesh, update } = pickupCrate()
@@ -453,29 +456,13 @@ export async function createView(canvas) {
       robots.add(model.bot.mesh)
     })
   }
-  const beamShape = new T.CylinderGeometry(1, 1, 1, 6)
   const sparkShape = new T.OctahedronGeometry(1)
   function effect(type, u, v) {
     const origin = new T.Vector3(u.x, heights[u.type] * 0.64, u.z)
     const color = teams[u.team]
     if (type === 'beam') {
       const end = new T.Vector3(v.x, heights[v.type] * 0.55, v.z)
-      for (const width of [0.11, 0.034]) {
-        const mesh = new T.Mesh(
-          beamShape,
-          new T.MeshBasicMaterial({
-            color: width > 0.1 ? color : 0xffffff,
-            transparent: true,
-            depthWrite: false,
-            blending: T.AdditiveBlending,
-          }),
-        )
-        mesh.position.lerpVectors(origin, end, 0.5)
-        mesh.scale.set(width, end.distanceTo(origin), width)
-        mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), end.sub(origin).normalize())
-        robots.add(mesh)
-        effects.push({ mesh, life: 0.16, duration: 0.16 })
-      }
+      weapons.fire(u, origin, end, color)
     } else {
       for (let i = 0; i < 24; i++) {
         const mesh = new T.Mesh(
@@ -575,10 +562,11 @@ export async function createView(canvas) {
     })
     game.crates.forEach((crate, i) => {
       const { update, ring } = crateViews[i]
-      ring.visible = !!crate.item
-      update(crate.item, dt, game.time)
-      if (crate.item) {
-        ring.material.uniforms.color.value.set(lootColor(crate.item))
+      const item = crate.item ?? crate.capture?.item
+      ring.visible = !!item
+      update(crate, game.time)
+      if (item) {
+        ring.material.uniforms.color.value.set(lootColor(item))
         ring.scale.setScalar(3.9 + 0.45 * Math.sin(t * 5))
       }
     })
@@ -629,6 +617,7 @@ export async function createView(canvas) {
     }
     rally.visible = !!game.rally
     if (game.rally) rally.position.set(game.rally.x, 0.033, game.rally.z)
+    weapons.update(dt)
     for (let i = effects.length - 1; i >= 0; i--) {
       const fx = effects[i]
       fx.life -= dt

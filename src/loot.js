@@ -7,6 +7,7 @@ export const lootNames = {
   power: 'Power satellite',
   shield: 'Shield satellite',
 }
+export const CAPTURE_DURATION = 1.45
 const items = Object.keys(lootNames)
 export const lootColor = item => boosts[item]?.color ?? '#ffcf62'
 const sites = [[-20, -4], [-18, 4], [-12, -12], [-10, 5], [-2, -7], [1, 11],
@@ -20,7 +21,7 @@ export function createLoot(map = maps[0]) {
       const site = map.crateSites ? { x, z } : map === maps[1] && (i === 4 || i === 5)
         ? { x: 0, z: i === 4 ? -9 : 9 }
         : map.hackers.fitToField({ x: x * scale, z: z * scale })
-      return { ...site, item: null, until: 0 }
+      return { ...site, item: null, until: 0, capture: null }
     }),
     nextCrate: 3,
   }
@@ -28,17 +29,19 @@ export function createLoot(map = maps[0]) {
 
 export function updateLoot(game, emit, random = Math.random) {
   for (const crate of game.crates) {
+    if (crate.capture && game.time - crate.capture.start >= CAPTURE_DURATION) crate.capture = null
     if (!crate.item) continue
     if (game.time >= crate.until) crate.item = null
     else if (distance(game.hackers[0], crate) <= 1.15) {
       const item = crate.item
+      crate.capture = { item, start: game.time }
       crate.item = null
       game.inventory[item]++
       emit('pickup', item)
     }
   }
   if (game.time < game.nextCrate) return
-  const inactive = game.crates.filter(c => !c.item)
+  const inactive = game.crates.filter(c => !c.item && !c.capture)
   if (inactive.length) {
     const crate = inactive[Math.floor(random() * inactive.length)]
     crate.item = items[Math.floor(random() * items.length)]
