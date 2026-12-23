@@ -10,12 +10,25 @@
       #hud {
         position: fixed; left: 16px; bottom: 14px; color: #cfd8e8;
         font: 13px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 1px 2px #000;
-        white-space: pre; pointer-events: none;
+        white-space: pre-wrap; right: 16px; pointer-events: none;
       }
+      #outfits { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+      #outfits button {
+        display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-radius: 5px;
+        background: #070d1ee6; border: 1px solid #455169; color: #dae2ef; cursor: pointer;
+        font: 13px ui-monospace, Consolas, monospace; text-transform: capitalize;
+      }
+      #outfits button::before {
+        content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--swatch);
+        box-shadow: inset 0 0 0 1px #ffffff40;
+      }
+      #outfits button:hover { border-color: white; }
+      #outfits button[aria-pressed="true"] { border-color: #20ebff; color: white; background: #103444; }
     </style>
   </head>
   <body>
     <canvas id="view"></canvas>
+    <div id="outfits" role="group" aria-label="Hacker 2 outfits"></div>
     <div id="hud">Loading…</div>
     <script type="module" src="/src/hacker-preview.js"></script>
   </body>

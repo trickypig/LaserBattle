@@ -181,65 +181,36 @@ Disciplined military war machines: humanoids, droids and mecha.
 
 ## Players
 
-The player has a body on the battlefield: a human **hacker** who runs through the
-crossfire, plants a hacking device on a robot, deploys a satellite dish to set the rally
-point and throws a homing beacon to focus a target.
+The player, AI commander and outfit preview all use `Models/hacker2/Hacker2-rigged.glb`.
+The 3,600-triangle body is based on [Hacker & هکر | Character](https://sketchfab.com/3d-models/hacker-character-1599180593d44ece83d7eb4d6434e548)
+by [BakhtiarSource](https://sketchfab.com/iranan), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+For LaserBattle we simplified, scaled, UV unwrapped, textured, rigged and animated the model.
 
-- **Players are not robots.** The art rules above are for units. A hacker is a human in
-  a hooded tactical jacket, cargo trousers, boots, gloves and a smoked visor, with a pack
-  that carries the folded dish. Players are subdued: dark, muted clothing, with very
-  little glow.
-- **Size.** About 1.1 world units tall, roughly a third of an Enforcer, small among the
-  machines.
-- **Colour slots.** The hacker has its own seven slots:
+- `src/player.js` shares the mesh geometry and textures. Each instance has its own
+  skeleton, mixer and materials so the portrait and both teams animate and dress independently.
+- Charcoal is embedded in the GLB. Urban, Desert, Navy, Forest and Crimson use the
+  [alternate maps](Models/hacker2/outfits/README.md). The game saves the player's
+  choice under `laserbattle.hacker.outfit`. The AI wears Charcoal. Team colours
+  remain visible on equipment and the ground ring.
+- The rig supports `idle`, `run`, `dodge_l`, `dodge_r`, `plant`, `aim` and `deploy`.
+  The upper-body aim layer can play over running. On release, the game hides a
+  carried prop and animates its world copy with `device_blink`, `dish_unfold` or `dish_sweep`.
 
-  | Slot | Job |
-  |---|---|
-  | `jacket` | Hood and jacket |
-  | `trousers` | Legs |
-  | `gear` | Pack, straps, gloves, boots, pouches |
-  | `trim` | Zips, buckles, visor frame, device and dish casings |
-  | `skin` | Face and neck |
-  | `visor` | Visor lens |
-  | `accent` | The only glow: visor line, wrist display, device and dish lights |
-
-  `accent` always shows the team colour and players can't choose it. That way you can
-  tell sides apart under any skin, together with the team ring on the ground.
-- **Skins.** `src/skins.js` holds five muted outfit presets (`charcoal`, `urban`,
-  `desert`, `navy`, `forest`) and eight skin tones, chosen separately so that picking an
-  outfit never changes skin. A test rejects outfit colours that are too bright or
-  saturated.
-- **Ready for swappable parts.** Part groups hang under fixed socket bones:
-  `socket_head` (face, hood, visor), `socket_torso` (jacket and arms), `socket_legs`
-  (trousers, boots) and `socket_back` (the pack). A later version can replace one group,
-  such as a helmet instead of the hood, without rebuilding. Hiding `socket_head` will also
-  suit a first-person view.
-- **Clips.** `idle`, `run`, `dodge_l`, `dodge_r`, `plant`, `aim` and `deploy`.
-  - `aim` moves only the upper body, so `src/player.js` layers it over `idle` or `run`.
-  - `plant` and `deploy` end at the moment of release. The game hides the carried device
-    or dish (`showProp`), spawns the world copy (`createProp`), then plays `idle` or `run`.
-  - The world copies have their own clips: `device_blink`, `dish_unfold` and `dish_sweep`.
-- **Files.**
-  - `Models/hacker/hacker.py` builds the model.
-  - `Models/hacker/hacker_clips.py` keys the clips.
-  - `Models/hacker_kit.py` holds the slots and mesh helpers.
-  - `tools/export_hacker.py` writes `public/players/hacker.glb`.
-
-Render the hero image and save the blend, then export for the game (PowerShell, from the
-repository root):
+Vite bundles the rig and outfit maps directly. To rebuild them with Blender 5,
+run these commands from the repository root. The first step requires the original
+download at `Models/hacker2_glb/source/Hacker.glb`. Skip it to reuse `Models/hacker2/Hacker2.glb`.
 
 ```powershell
-& "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup --python-exit-code 1 -P Models/hacker/hacker.py -- --blend "$PWD/Models/hacker/Hacker.blend" --render "$PWD/Models/hacker/Hacker.png" --samples 16
-& "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/export_hacker.py
+$blender = "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe"
+& $blender -b --factory-startup --python-exit-code 1 -P tools/optimize_hacker.py
+& $blender -b --factory-startup --python-exit-code 1 -P tools/rig_hacker2.py
+& $blender -b --factory-startup --python-exit-code 1 -P tools/bake_hacker2_outfits.py
 ```
 
-Give `--blend` and `--render` absolute paths. Blender reads relative ones from the drive
-root.
-
-To see the hacker in the arena, run `npm run dev` and open `/hacker.html`. This dev
-preview shows the hacker next to an Enforcer at the game's overhead camera or a close
-follow camera (`V`). It has keys to cycle clips (`C`), the aim layer (`A`), outfits
-(`O`), tones (`K`), team (`Y`), carried props (`P`) and a turntable (`R`).
+Run `npm run dev` and open `/hacker.html` to compare the Hacker with an Enforcer.
+Use V for the camera, C for clips, A for aim, O for outfits, Y for team, P for
+props and R for rotation. M switches to the classic model (`/hacker.html?model=1`),
+where K cycles skin tones. `tools/export_hacker.py` exports only that classic model.
 
 ## Team colours and hacking
 
@@ -296,7 +267,8 @@ Models/
     <Droid>.png           hero render in its home palette
     <Droid> - <Cycle>.*   animation blend / video, where there is one
   hacker_kit.py         player kit: hacker colour slots, mesh builder, pose helpers
-  hacker/               the player hacker:
+  hacker2/              in-game Hacker rig, baked outfits and model previews
+  hacker/               classic Hacker and shared animation sources
     hacker.py             build script (model, rig, props, hero render)
     hacker_clips.py       procedural clips for the hacker and its props
     Hacker.blend          saved build

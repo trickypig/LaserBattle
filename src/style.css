@@ -563,3 +563,7 @@ strong {
   border-radius: 5px;
   font-size: 13px;
 }
+
+.model-credit a {
+  color: inherit;
+}

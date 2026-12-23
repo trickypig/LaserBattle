@@ -18,7 +18,7 @@ test('every outfit defines every outfit slot as a hex colour', () => {
     assert.deepEqual(Object.keys(outfit).sort(), [...OUTFIT_SLOTS].sort(), name)
     for (const slot of OUTFIT_SLOTS) assert.match(outfit[slot], HEX, name + '.' + slot)
   }
-  assert.deepEqual(Object.keys(outfits).sort(), ['charcoal', 'desert', 'forest', 'navy', 'urban'])
+  assert.deepEqual(Object.keys(outfits).sort(), ['charcoal', 'crimson', 'desert', 'forest', 'navy', 'urban'])
 })
 
 test('outfits are muted', () => {

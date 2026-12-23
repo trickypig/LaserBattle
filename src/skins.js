@@ -1,6 +1,5 @@
-// Player hacker skins. Outfits are muted on purpose: players are subdued humans,
-// and only the team-coloured accent (not choosable) glows. Skin tone is chosen
-// separately so picking an outfit never changes the character's skin.
+// Preset names identify the baked outfits. These muted colours also style the
+// separate equipment and the classic preview's solid-colour clothing.
 
 export const OUTFIT_SLOTS = ['jacket', 'trousers', 'gear', 'trim', 'visor']
 
@@ -10,6 +9,7 @@ export const outfits = {
   desert: { jacket: '#6b5d48', trousers: '#4d4436', gear: '#3a3329', trim: '#6e6656', visor: '#14110d' },
   navy: { jacket: '#1d2638', trousers: '#1a1f2b', gear: '#151922', trim: '#4b5466', visor: '#0b0e14' },
   forest: { jacket: '#2f3a2b', trousers: '#262c23', gear: '#1d211a', trim: '#565c4c', visor: '#0d100c' },
+  crimson: { jacket: '#763241', trousers: '#373340', gear: '#271b20', trim: '#705861', visor: '#140e13' },
 }
 
 // Light to dark.

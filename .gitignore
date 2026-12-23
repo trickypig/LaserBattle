@@ -13,3 +13,8 @@ __pycache__/
 # Regenerable render output
 Models/contact_sheets/cells/
 Models/viper/Viper Slither/
+
+# Original Hacker downloads. Keep the attribution and optimized game assets.
+Models/hacker2_glb/
+Models/hacker2_gltf/*
+!Models/hacker2_gltf/license.txt

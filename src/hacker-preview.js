@@ -9,8 +9,15 @@ import { createHacker, createProp, hackerMaterial, loadHackerAsset } from './pla
 import { outfits, tones } from './skins.js'
 
 const CLIPS = ['idle', 'run', 'dodge_l', 'dodge_r', 'plant', 'deploy']
+const params = new URLSearchParams(location.search)
+const classic = params.get('model') === '1'
+const swatches = {
+  charcoal: '#30333a', urban: '#b9c7d0', desert: '#ba8a56',
+  navy: '#325f99', forest: '#61754a', crimson: '#b32538',
+}
 const OUTFITS = Object.keys(outfits)
-const HELP = 'C clip · A aim · O outfit · K tone · Y team · P props · V camera · R turntable'
+const HELP = 'M model · 1–6 or C clip · A aim · Y team · P props · V camera · R turntable · O outfit' +
+  (classic ? ' · K tone' : '')
 
 const canvas = document.querySelector('#view')
 const hud = document.querySelector('#hud')
@@ -25,15 +32,40 @@ const sides = [factions.night, factions.redline]
 const teams = sides.map((side) => paint(side.color))
 setColors(sides.map((side) => side.color))
 
-const [asset, enforcerAsset] = await Promise.all([loadHackerAsset(), loadUnit('enforcer')])
+const url = classic ? import.meta.env.BASE_URL + 'players/hacker.glb' : undefined
+const [asset, enforcerAsset] = await Promise.all([loadHackerAsset(url), loadUnit('enforcer')])
 
-const state = { clip: 0, aim: false, outfit: 0, tone: 3, team: 0, props: true, follow: false, spin: false }
+const cameras = ['overhead', 'follow', 'close']
+const state = { clip: 0, aim: false, outfit: 0, tone: 3, team: 0, props: true, camera: classic ? 0 : 2, spin: false }
 const home = new T.Vector3(0, 0, 3)
 const hacker = createHacker(asset, { outfit: OUTFITS[0], tone: state.tone, team: 0, teams })
 hacker.mesh.position.copy(home)
 hacker.mesh.rotation.y = Math.PI - 0.5 // face the overhead camera, three-quarter
 actors.add(hacker.mesh)
 hacker.play('idle')
+
+const picker = document.querySelector('#outfits')
+function selectOutfit(index) {
+  state.outfit = index
+  hacker.setSkin(OUTFITS[index], state.tone)
+  if (!classic) {
+    for (const [i, button] of Array.from(picker.children).entries())
+      button.setAttribute('aria-pressed', String(i === index))
+    params.set('outfit', OUTFITS[index])
+    history.replaceState(null, '', '?' + params)
+  }
+  show()
+}
+if (!classic) {
+  OUTFITS.forEach((name, index) => {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.style.setProperty('--swatch', swatches[name])
+    button.addEventListener('click', () => selectOutfit(index))
+    picker.append(button)
+  })
+  selectOutfit(Math.max(0, OUTFITS.indexOf(params.get('outfit'))))
+}
 
 const ring = pad()
 ring.scale.setScalar(1.2)
@@ -84,6 +116,9 @@ function playClip() {
 }
 
 const keys = {
+  m() {
+    location.search = classic ? '?model=2' : '?model=1'
+  },
   c() {
     state.clip = (state.clip + 1) % CLIPS.length
     playClip()
@@ -93,10 +128,10 @@ const keys = {
     hacker.layer(state.aim ? 'aim' : null)
   },
   o() {
-    state.outfit = (state.outfit + 1) % OUTFITS.length
-    hacker.setSkin(OUTFITS[state.outfit], state.tone)
+    selectOutfit((state.outfit + 1) % OUTFITS.length)
   },
   k() {
+    if (!classic) return
     state.tone = (state.tone + 1) % tones.length
     hacker.setTone(state.tone)
   },
@@ -112,13 +147,19 @@ const keys = {
     hacker.showProp('dish', state.props)
   },
   v() {
-    state.follow = !state.follow
+    state.camera = (state.camera + 1) % cameras.length
     resize()
   },
   r() {
     state.spin = !state.spin
   },
 }
+CLIPS.forEach((_, i) => {
+  keys[i + 1] = () => {
+    state.clip = i
+    playClip()
+  }
+})
 addEventListener('keydown', (event) => {
   const action = keys[event.key.toLowerCase()]
   if (!action || event.repeat) return
@@ -128,8 +169,8 @@ addEventListener('keydown', (event) => {
 
 function show() {
   hud.textContent =
-    `clip ${CLIPS[state.clip]}${state.aim ? ' + aim' : ''} · outfit ${OUTFITS[state.outfit]} · tone ${state.tone + 1}/8 · ` +
-    `team ${sides[state.team].name} · camera ${state.follow ? 'follow' : 'overhead'}\n${HELP}`
+    (classic ? `Classic · ${OUTFITS[state.outfit]} · tone ${state.tone + 1}/8` : `Hacker 2 · ${OUTFITS[state.outfit]}`) +
+    ` · ${CLIPS[state.clip]}${state.aim ? ' + aim' : ''} · team ${sides[state.team].name} · camera ${cameras[state.camera]}\n${HELP}`
 }
 
 function project(x, y, z) {
@@ -137,7 +178,10 @@ function project(x, y, z) {
 }
 
 function placeCamera() {
-  if (state.follow) {
+  if (cameras[state.camera] === 'close') {
+    camera.position.set(home.x, .8, home.z + 2.55)
+    camera.lookAt(home.x, .53, home.z)
+  } else if (cameras[state.camera] === 'follow') {
     // Behind and above the hacker, looking at their shoulders.
     const back = new T.Vector3(0, 0, 3.5).applyAxisAngle(new T.Vector3(0, 1, 0), hacker.mesh.rotation.y)
     camera.position.copy(hacker.mesh.position).add(back).setY(2)
@@ -179,7 +223,7 @@ renderer.setAnimationLoop(() => {
   device.update(dt)
   dish.update(dt)
   if (dishTimer > 0 && (dishTimer -= dt) <= 0) dish.play('dish_sweep')
-  if (state.follow) placeCamera()
+  if (cameras[state.camera] === 'follow') placeCamera()
   // Same passes as the game: mirrored actors for the floor reflection, then stage, actors, bloom.
   renderer.setRenderTarget(reflection)
   actors.scale.y = -1

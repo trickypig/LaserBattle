@@ -647,6 +647,10 @@ export async function createView(canvas) {
   // Render the setup portraits on demand using the already loaded Hacker and battle renderer.
   const accent = new T.Color()
   const model = createHacker(hackerAsset, { teams: [accent] })
+  const portraitScene = new T.Scene()
+  portraitScene.background = new T.Color('#0a1121')
+  portraitScene.add(model.mesh)
+  model.materials.textured.defines.HACKER_PORTRAIT = 1
   model.showProp('dish', false)
   model.showProp('device', false)
   model.play('idle')
@@ -661,7 +665,7 @@ export async function createView(canvas) {
     const size = Math.min(preview.width, canvas.width, canvas.height)
     const displaySize = size / renderer.getPixelRatio()
     renderer.setViewport(0, 0, displaySize, displaySize)
-    renderer.render(model.mesh, portraitCamera)
+    renderer.render(portraitScene, portraitCamera)
     preview.getContext('2d').drawImage(canvas, 0, canvas.height - size, size, size, 0, 0, preview.width, preview.height)
     // Crop the head and shoulders from the same frame for the compact header button.
     avatar.getContext('2d').drawImage(preview, 122, 20, 140, 140, 0, 0, avatar.width, avatar.height)

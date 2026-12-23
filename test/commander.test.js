@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { gameHacker } from './game-hacker.js'
 import { battle, command, cancelOrder, hack, tick } from '../src/battle.js'
 import { canWalk, canSee, distance } from '../src/field.js'
 import { commanderView } from '../src/commander-view.js'
@@ -159,15 +158,15 @@ test('cancel, replacement and target loss never complete an obsolete order or sp
 })
 
 test('the real hacker rig deploys the dish, throws a tracking beacon and plants a device', async () => {
-  const buf = readFileSync(new URL('../public/players/hacker.glb', import.meta.url))
-  const asset = await new GLTFLoader().parseAsync(
-    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
-    '',
-  )
+  const asset = await gameHacker()
   const { g, h, target } = fixture()
   const teams = g.sides.map((side) => new T.Color(side.color))
   const view = commanderView(asset, 0, teams, { bastion: 3.6 })
   const enemy = commanderView(asset, 1, teams, { bastion: 3.6 })
+  view.setSkin('crimson')
+  const fabric = actor => actor.group.getObjectByProperty('isSkinnedMesh', true).material.uniforms.albedo.value
+  assert.equal(fabric(view), asset.outfitTextures.crimson)
+  assert.notEqual(fabric(enemy), fabric(view))
   const root = view.group
   const dish = root.getObjectByName('prop_dish instance')
   const devices = root.children.filter((o) => o.name === 'prop_device instance')

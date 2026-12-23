@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readGlb, readGlbBinary, readAccessor, findNode, descendants } from './glb.js'
+import { HACKER_URL } from '../src/player.js'
 
-const SLOTS = ['jacket', 'trousers', 'gear', 'trim', 'skin', 'visor', 'accent']
-const json = readGlb(new URL('../public/players/hacker.glb', import.meta.url))
+const SLOTS = ['textured', 'gear', 'trim', 'accent']
+const json = readGlb(HACKER_URL)
 const nodeNames = (indices) => indices.map((i) => json.nodes[i].name)
 const hacker = findNode(json, 'hacker')
 const under = (name) => descendants(json, findNode(json, name))
@@ -17,6 +18,7 @@ test('every material is tagged with a known slot', () => {
   const slots = json.materials.map((m) => m.extras?.slot)
   for (const [i, slot] of slots.entries()) assert.ok(SLOTS.includes(slot), json.materials[i].name + ' slot ' + slot)
   assert.ok(slots.includes('accent'))
+  assert.ok(slots.includes('textured'))
 })
 
 test('sockets and carried props exist under hacker', () => {
@@ -54,7 +56,7 @@ test('aim keys only upper-body nodes', () => {
 })
 
 test('hacker clips have no root translation', () => {
-  const bin = readGlbBinary(new URL('../public/players/hacker.glb', import.meta.url))
+  const bin = readGlbBinary(HACKER_URL)
   const roots = new Set([hacker, findNode(json, 'hips')])
   for (const name of BODY_CLIPS) {
     const animation = clip(name)
