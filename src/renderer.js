@@ -480,6 +480,8 @@ export async function createView(canvas) {
       const targetScale = modelScale(boostFor(game, v))
       const end = new T.Vector3(v.x, heights[v.type] * 0.55 * targetScale, v.z)
       weapons.fire(u, origin, end, color, scale, targetScale)
+    } else if (type === 'destroy') {
+      weapons.destroy(origin, color, (u.heavy ? 1.15 : 0.95) * Math.sqrt(scale))
     } else {
       for (let i = 0; i < 24; i++) {
         const mesh = new T.Mesh(
@@ -640,6 +642,9 @@ export async function createView(canvas) {
     })
     rally.visible = !!game.rally
     if (game.rally) rally.position.set(game.rally.x, 0.033, game.rally.z)
+    render(dt)
+  }
+  function render(dt) {
     weapons.update(dt)
     for (let i = effects.length - 1; i >= 0; i--) {
       const fx = effects[i]
@@ -696,6 +701,9 @@ export async function createView(canvas) {
   }
   return {
     draw,
+    finishExplosions(dt) {
+      if (weapons.exploding) render(dt)
+    },
     portrait,
     pickCrate(game, x, y) {
       ray.setFromCamera({ x: 2 * x / innerWidth - 1, y: 1 - 2 * y / innerHeight }, camera)

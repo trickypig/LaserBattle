@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { explosion } from './explosion.js'
 
 const weapons = {
   bastion: 'cannon', cyclops: 'cannon', trihorn: 'cannon',
@@ -35,7 +36,21 @@ export function weaponEffects(scene) {
   }
   const beams = batch(new T.CylinderGeometry(1, 1, 1, 8), 192)
   const embers = batch(new T.OctahedronGeometry(1), 768)
-  const shots = [], particles = []
+  const shots = [], particles = [], blasts = []
+  function destroy(origin, tint, size) {
+    let blast = blasts.find(b => !b.group.visible)
+    if (!blast) {
+      blast = explosion(scene)
+      blasts.push(blast)
+    }
+    blast.start(origin, tint, size)
+    for (let i = 0; i < 32; i++) {
+      const velocity = new T.Vector3().randomDirection().multiplyScalar((4 + Math.random() * 6) * size)
+      velocity.y = Math.abs(velocity.y) * 0.7 + 1
+      particles.push({ pos: origin.clone(), velocity, age: 0, duration: 0.32 + Math.random() * 0.46,
+        width: 0.05 + Math.random() * 0.045, tint: i % 3 ? hot : tint, arc: true })
+    }
+  }
   function stamp(mesh, tint) {
     if (mesh.count >= mesh.instanceMatrix.count) return
     transform.updateMatrix()
@@ -94,6 +109,7 @@ export function weaponEffects(scene) {
     }
   }
   function update(dt) {
+    for (const blast of blasts) blast.update(dt)
     beams.count = embers.count = 0
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i]
@@ -132,8 +148,11 @@ export function weaponEffects(scene) {
     }
   }
   function clear() {
+    for (const blast of blasts) blast.group.visible = false
     shots.length = particles.length = 0
     beams.count = embers.count = 0
   }
-  return { fire, shortCircuit, update, clear }
+  return { fire, destroy, shortCircuit, update, clear,
+    get exploding() { return blasts.some(b => b.group.visible) },
+  }
 }

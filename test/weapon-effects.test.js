@@ -4,6 +4,42 @@ import * as T from 'three'
 import { weaponEffects } from '../src/weapon-effects.js'
 import { factions, unitProfile } from '../src/factions.js'
 
+test('destruction throws debris, expands a shockwave and recycles simultaneous blasts', () => {
+  const scene = new T.Scene()
+  const effects = weaponEffects(scene)
+  const origin = new T.Vector3(2, 1.5, 4)
+  const tint = new T.Color('cyan')
+  effects.destroy(origin, tint, 1)
+  effects.destroy(new T.Vector3(-4, 2, 1), tint, 1.15)
+  effects.update(0.05)
+  assert.equal(effects.exploding, true)
+  const [, embers, first, second] = scene.children
+  const [flash, ring, debris] = first.children
+  assert.ok(first.visible && second.visible && flash.visible && ring.visible)
+  assert.equal(first.position.x, origin.x)
+  assert.equal(second.position.x, -4)
+  assert.ok(embers.count > 0)
+  const start = ring.scale.x
+  const matrix = new T.Matrix4()
+  debris.getMatrixAt(0, matrix)
+  assert.ok(matrix.elements[13] > origin.y)
+  effects.update(0.15)
+  assert.ok(ring.scale.x > start)
+  for (let i = 0; i < 14; i++) effects.update(0.05)
+  assert.ok(!flash.visible && !ring.visible && first.visible)
+  assert.equal(embers.count, 0)
+  effects.update(0.4)
+  assert.equal(effects.exploding, false)
+  assert.ok(!first.visible && !second.visible)
+  effects.destroy(origin, tint, 1)
+  effects.update(0)
+  assert.ok(first.visible && flash.visible && ring.visible)
+  assert.equal(scene.children.length, 4)
+  effects.clear()
+  assert.ok(!first.visible && !second.visible)
+  assert.equal(embers.count, 0)
+})
+
 test('Enforcer fires from opposite rotary mounts 70 ms apart, following its heading', () => {
   const scene = new T.Scene()
   const effects = weaponEffects(scene)

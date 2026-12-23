@@ -19,7 +19,12 @@ const $ = (s) => document.querySelector(s)
 const field = $('#field'),
   modal = $('#battle-menu'),
   start = $('#start')
-const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
+const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'])
+const axes = () => ({
+  forward: Number(held.has('KeyW')) - Number(held.has('KeyS')),
+  turn: Number(held.has('KeyA')) - Number(held.has('KeyD')),
+  strafe: Number(held.has('KeyE')) - Number(held.has('KeyQ')),
+})
 const held = new Set()
 window.addEventListener('keyup', (e) => {
   if (held.delete(e.code)) steerOnline()
@@ -202,11 +207,7 @@ $('#join-team').onclick = () => {
 $('#leave-room').onclick = showSetup
 function steerOnline() {
   if (!online || !running || game.winner !== null) return
-  lobby.send({
-    mode: 'steer',
-    forward: Number(held.has('KeyW')) - Number(held.has('KeyS')),
-    turn: Number(held.has('KeyA')) - Number(held.has('KeyD')),
-  })
+  lobby.send({ mode: 'steer', ...axes() })
 }
 function clearMovement() {
   if (!held.size) return
@@ -530,15 +531,16 @@ function frame(now) {
   const dt = Math.min(0.2, Math.max(0, (now - previous) / 1000))
   previous = now
   if (!$('#setup').hidden && !document.hidden) rosterView.draw(view, dt)
+  // Let the final blast finish behind the results without advancing the match.
+  if (modal.open && game?.winner != null && !document.hidden) view.finishExplosions(dt)
   if ($('#setup').hidden && !modal.open && !document.hidden) {
     clock += dt
     if (online) online.animate(dt)
     else if (running) {
       accumulator += dt
-      const forward = Number(held.has('KeyW')) - Number(held.has('KeyS'))
-      const turn = Number(held.has('KeyA')) - Number(held.has('KeyD'))
+      const { forward, turn, strafe } = axes()
       while (accumulator >= 1 / 60) {
-        tick(game, 1 / 60, event, forward, turn)
+        tick(game, 1 / 60, event, forward, turn, strafe)
         accumulator -= 1 / 60
       }
     }
