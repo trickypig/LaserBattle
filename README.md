@@ -268,7 +268,7 @@ Disciplined military war machines: humanoids, droids and mecha.
 
 | Unit | Role / form | Files |
 |---|---|---|
-| Enforcer | Humanoid assault frame: rotary cannon arm and taloned off-hand | `Models/enforcer/` (+ head close-up) |
+| Enforcer | Light reverse-jointed gunner with a wedge chassis, slit scanner and twin rotary cannons | `Models/enforcer/` |
 | Bastion | Heavy siege mecha: cockpit canopy, shoulder missile racks, shield-and-claw arm, twin heavy cannon | `Models/bastion/` |
 | Reaper | Lean sniper/skirmisher: backward-bending legs on flat metal feet, sensor head, scythe forearm, long rail rifle | `Models/reaper/` |
 | Cyclops | Hunched one-eyed brute: oversized head with a giant reactor eye under a V brow, single horn, compact pauldrons, armour hump, knuckled siege fist, forge maul | `Models/cyclops/` |
@@ -416,6 +416,10 @@ changes teams, and update the tables above.
   with `-- --frames C:/out/frame_`. The Centipede walks with its spine
   straightened, since the hero pose's curl can't walk a straight line.
   `Models/tools/encode_frames.py` turns a folder of rendered frames into an MP4.
+- To rebuild just the Enforcer, save its display blend first, then run Blender
+  with `-b -P Models/redline_walks.py -- Enforcer`, `-b -P Models/redline_attacks.py -- Enforcer`
+  and `-b -P tools/export_units.py -- Enforcer` in that order. The walk uses
+  the model's joint pivots and the attack alternates the two rotary mounts.
 - Feral Circuit attacks are one-shot clips, saved as `<Droid> - Attack.blend`. Each
   starts and ends on the hero pose so it can blend from and back to idle, and the
   `optic` glow (plus other glow slots on the Stegosaur) surges on the strike.
@@ -440,8 +444,6 @@ changes teams, and update the tables above.
     kept as `Viper - Night Relay palette.*`. The slither blend and video are still the
     Night Relay-coloured originals; re-render them with `viper_slither.py` to get
     Feral colours.
-  - **Enforcer** (Redline) has toe claws, taloned fingers, fangs, a lit maw and
-    horn-like vents.
   - **Bastion** (Redline) has a three-pronged crusher claw hand. This could stay as a
     mechanical gripper or become a hydraulic hand.
   - **Cyclops** (Redline) has a single horn.

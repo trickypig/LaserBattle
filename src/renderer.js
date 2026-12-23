@@ -29,7 +29,7 @@ const heights = {
   stalker: 2.8,
   mantis: 3,
   bastion: 3.6,
-  enforcer: 3.1,
+  enforcer: 2.5,
   reaper: 3.2,
   cyclops: 3.55,
   raptor: 2.1,
@@ -138,13 +138,17 @@ export function robot(
   })
   const mesh = new T.Mesh(geo, material)
   mesh.scale.setScalar(sizes[unit.type])
-  let phase = unit.index * 0.13
+  let phase = unit.type === 'enforcer' ? 0 : unit.index * 0.13
   return {
     mesh,
     update(u, dt, t, previewPhase) {
       if (previewPhase !== undefined) phase = previewPhase
       else if (u.type === 'dragonfly') phase += dt / 3
       else if (u.moving) phase += dt * u.stridesPerSecond
+      else if (u.type === 'enforcer') {
+        // Finish the step at the next two-foot stance when the gunner stops.
+        phase = Math.min(Math.ceil(phase * 2) / 2, phase + dt * u.stridesPerSecond)
+      }
       const f = (phase % 1) * frames,
         frame = Math.floor(f)
       material.uniforms.rows.value.set(frame, (frame + 1) % frames, f % 1)

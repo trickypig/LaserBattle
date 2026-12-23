@@ -1,6 +1,7 @@
 """Blender 5 background export. Bake rigid part transforms into one draw per robot."""
 from pathlib import Path
 import math
+import sys
 import bpy
 import bmesh
 import numpy as np
@@ -52,13 +53,15 @@ def export(name, cycle, turn, motion='Walk'):
         if obj.type == 'CURVE':
             obj.data.bevel_resolution = 0
             obj.data.resolution_u = 2
-            obj.data.bevel_depth *= 2.35
+            obj.data.bevel_depth *= 1.6 if name == 'Enforcer' else 2.35
         mesh = obj.to_mesh()
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(27), verts=list(bm.verts), edges=list(bm.edges))
-        bm.to_mesh(mesh)
-        bm.free()
+        # Enforcer is built at game resolution. Keep its shallow roof ridges.
+        if name != 'Enforcer':
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(27), verts=list(bm.verts), edges=list(bm.edges))
+            bm.to_mesh(mesh)
+            bm.free()
         mesh.calc_loop_triangles()
         transform = world(obj)
         # Parts that move together when walking can separate during a strike.
@@ -120,8 +123,10 @@ def export(name, cycle, turn, motion='Walk'):
         np.array(indices, '<u2').tofile(f)
 
 
-for args in [('Stalker',32,0), ('Mantis',48,0), ('Enforcer',30,-18), ('Bastion',48,-20),
+names = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+for args in [('Stalker',32,0), ('Mantis',48,0), ('Enforcer',32,0), ('Bastion',48,-20),
              ('Reaper',26,-30), ('Cyclops',40,12), ('Raptor',28,-46), ('Trihorn',40,-38),
              ('Stegosaur',48,-42), ('Viper',48,0,'Slither'), ('Centipede',32,0),
              ('Dragonfly',90,0,'Hover')]:
-    export(*args)
+    if not names or args[0] in names:
+        export(*args)

@@ -1,8 +1,7 @@
 """Generate Redline Legion attack scenes from the saved display models in Blender.
 
-  Enforcer   rotary burst: braces, twists the cannon arm onto the target, spins
-             the barrels up and fires a five-round burst, the arm kicking on
-             each shot while the claw hand flares for balance
+  Enforcer   rotary burst: plants both skids, counter-spins the two barrel
+             clusters and fires from each mount in turn
   Bastion    siege salvo: squats on the waist turret, raises the siege shield,
              tilts both missile racks up and ripples a salvo, then fires the
              twin heavy cannon with a sliding barrel recoil that rocks the hull
@@ -23,13 +22,15 @@ moves. Glows surge on the strike. A "Strike" timeline marker (and "Shot" /
 saves '<Droid>/<Droid> - Attack.blend' for each droid named (default: all).
 """
 import sys
+from math import radians
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feral_attacks import Attack, track
+from feral_attacks import Attack, glow, track
+from redline_walks import SIDES, enforcer_scene, plant, save_enforcer
 from feral_walks import rig_legs
 
 ORIGIN = (0, 0, 0)          # Redline droids turn about the origin
@@ -93,56 +94,33 @@ def frames_of(a):
 
 
 def enforcer():
-    a, torso, chest = setup('Enforcer', -18, 40, ('Starboard elbow', (1.03, -.04, 2.5)),
-                            (0, 0, 2.02), (0, .02, 2.3))
-    head = a.joint('head', (0, 0, 3.42), chest)
-    a.take(('Cervical disc', 'Cranial casing', 'Optic socket', 'Slit optic', 'Brow ridge', 'Cheekbone',
-            'Temple arc', 'Horn vent', 'Fang', 'Maw glow', 'Chin plate', 'Sagittal ridge'), head)
-
-    # Cannon arm, with the three barrels on a spindle along the bore axis.
-    muzzle_axis = Vector((0, -1, -.05)).normalized()
-    shoulder, elbow = arm(a, 'Starboard', chest,
-                          [('shoulder', (.76, 0, 3.2)), ('elbow', (1.03, -.04, 2.5))],
-                          [('shoulder', 'humerus', 'bicep ram'),
-                           ('elbow', 'cannon housing', 'capacitor bank', 'barrel shroud', 'laser sight')])
-    mount = a.joint('barrel mount', (1.0, -.78, 2.36), elbow)
-    mount.rotation_euler = muzzle_axis.to_track_quat('Y', 'Z').to_euler()
-    bpy.context.view_layer.update()
-    spindle = a.joint('barrel spindle', (1.0, -.78, 2.36), mount)
-    a.take(('Starboard rotary barrel', 'Starboard muzzle glow'), spindle)
-
-    claw = arm(a, 'Port', chest,
-               [('shoulder', (-.76, 0, 3.2)), ('elbow', (-1.0, .08, 2.45)), ('wrist', (-1.06, -.1, 1.8))],
-               [('shoulder', 'humerus', 'bicep ram'), ('elbow', 'vambrace'),
-                ('wrist', 'palm', 'phalanx', 'talon', 'thumb')])
-    a.take(('Pelvic girdle', 'Codpiece'), torso)
-    a.take(('',), chest)
-
-    # Brace (to .22), spin up, fire five rounds three frames apart, spin down, recover.
-    shots = [14, 17, 20, 23, 26]
-    spin = spin_angles(a.frames, [(0, 0), (.18, 0), (.32, 1), (.66, 1), (.86, 0)], 120)
-    legs = Pelvis(a, torso)
-    for f, t in frames_of(a):
+    scene = enforcer_scene()
+    frames = 40
+    # Five frames at the in-game recovery rate give the 70 ms between bolts.
+    shots = (14, 19)
+    spin = spin_angles(frames, [(0,0), (.1,0), (.32,1), (.54,1), (.86,0)], 360)
+    hull = scene.objects["Enforcer / gun platform"]
+    for f in range(1, frames+2):
+        t = (f-1)/frames
+        brace = track(t, [(0,0), (.28,1), (.61,1), (1,0)])
         kick = pulses(f, shots)
-        brace = track(t, [(0, 0), (.22, 1), (.78, 1), (1, 0)])
-        legs.key(f, -.04*brace + .03*kick, -.12*brace, 5*brace - 2*kick)
-        a.key(chest, f, (-2.5*kick, 0, -15*brace))
-        a.key(head, f, (3*brace + 2.5*kick, 0, 11*brace))
-        # Shoulder brings the cannon level and onto the centre line; each shot kicks it up.
-        a.key(shoulder, f, (-26*brace + 6*kick, 0, 8*brace))
-        a.key(elbow, f, (14*brace - 12*kick, 0, 0))
-        a.key(spindle, f, (0, spin[f-1], 0))
-        a.key(claw[0], f, (10*brace, 9*brace, 0))
-        a.key(claw[1], f, (-18*brace, 0, 0))
-        a.key(claw[2], f, (-16*brace + 4*kick, 0, 0))
-    keys = [(0, 1), (.3, 2)]
-    for s in shots:
-        ts = (s-1) / a.frames
-        keys += [(ts - .5/a.frames, 2), (ts, 6), (ts + 1.5/a.frames, 2.2)]
-    a.glow('optic', keys + [(.75, 1.8), (1, 1)])
-    for i, s in enumerate(shots):
-        marker(a, 'Strike' if i == 0 else 'Shot', s)
-    a.save()
+        plant(scene, f, -.04*brace + .045*kick, -.105*brace)
+        hull.rotation_euler.x = -.021*kick
+        hull.keyframe_insert("rotation_euler", frame=f)
+        for i, side in enumerate(SIDES):
+            pod = scene.objects[side+" / trunnion"]
+            rotor = scene.objects[side+" / rotor"]
+            recoil = pulses(f, [shots[i]], (1,.72,.38,.14))
+            pod.rotation_euler.x = -.043*recoil
+            pod.keyframe_insert("rotation_euler", frame=f)
+            rotor.rotation_euler.y = radians(spin[f-1]) * (1 if i else -1)
+            rotor.location.y = -.56 - .075*brace + .16*recoil
+            rotor.keyframe_insert("rotation_euler", frame=f)
+            rotor.keyframe_insert("location", frame=f)
+    for label, frame in zip(("Strike", "Shot"), shots):
+        scene.timeline_markers.new(label, frame=frame)
+    glow("optic", frames, [(0,1), (.30,2), (.325,6), (.38,2), (.45,6), (.52,2), (1,1)])
+    save_enforcer(scene, "Attack", frames)
 
 
 def bastion():

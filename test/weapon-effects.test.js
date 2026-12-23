@@ -4,6 +4,26 @@ import * as T from 'three'
 import { weaponEffects } from '../src/weapon-effects.js'
 import { factions, unitProfile } from '../src/factions.js'
 
+test('Enforcer fires from opposite rotary mounts 70 ms apart, following its heading', () => {
+  const scene = new T.Scene()
+  const effects = weaponEffects(scene)
+  const beams = scene.children[0]
+  const origin = new T.Vector3(2, 1.6, 1)
+  const unit = { ...unitProfile(factions.redline, 2), angle: Math.PI / 2 }
+  effects.fire(unit, origin, new T.Vector3(-4, 1, 1), new T.Color('red'))
+  const matrix = new T.Matrix4()
+  for (const [i, z] of [0.4, 1.6].entries()) {
+    effects.update(i * 0.07)
+    assert.equal(beams.count, (i + 1) * 2)
+    const muzzle = new T.Vector3(0.72, 1.67, z)
+    const starts = Array.from({ length: beams.count }, (_, index) => {
+      beams.getMatrixAt(index, matrix)
+      return new T.Vector3().setFromMatrixPosition(matrix)
+    })
+    assert.ok(starts.some(start => start.distanceTo(muzzle) < 0.001))
+  }
+})
+
 test('every weapon renders bolts and target sparks, then clears its batches', () => {
   const scene = new T.Scene()
   const effects = weaponEffects(scene)

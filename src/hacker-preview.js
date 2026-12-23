@@ -84,9 +84,9 @@ enforcerRing.position.set(enforcer.position.x, 0.02, enforcer.position.z)
 enforcerRing.material.uniforms.color.value = teams[1]
 stage.add(enforcerRing)
 
-// A planted device on the Enforcer's thigh, facing the camera (+Z), and a deployed dish.
+// A planted device under the Enforcer's scanner, facing the camera (+Z), and a deployed dish.
 const device = createProp(asset, 'device', 0, teams)
-device.mesh.position.set(enforcer.position.x - 0.25, 1.05, enforcer.position.z + 0.62)
+device.mesh.position.set(enforcer.position.x + 0.29, 1.7, enforcer.position.z + 0.8)
 device.mesh.rotation.y = Math.PI
 device.play('device_blink')
 actors.add(device.mesh)

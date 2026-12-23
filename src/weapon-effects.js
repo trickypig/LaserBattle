@@ -44,17 +44,26 @@ export function weaponEffects(scene) {
   }
   function fire(unit, origin, target, tint) {
     const style = styles[weapons[unit.type]]
-    const direction = target.clone().sub(origin)
-    const distance = direction.length()
+    const aim = target.clone().sub(origin)
+    const distance = aim.length()
     if (distance < 0.001) return
-    direction.divideScalar(distance)
-    const orientation = new T.Quaternion().setFromUnitVectors(up, direction)
+    aim.divideScalar(distance)
     const twin = weapons[unit.type] === 'burst'
     for (let i = 0; i < (twin ? 2 : 1); i++) {
       const start = origin.clone()
-      if (twin) start.addScaledVector(path.crossVectors(up, direction), i ? 0.15 : -0.15)
+      let direction = aim, length = distance
+      if (unit.type === 'enforcer') {
+        // Recoiled muzzle centers at the two shot markers, in world units.
+        const yaw = unit.angle ?? Math.atan2(-aim.x, -aim.z)
+        start.set(i ? -0.6 : 0.6, 0.07, -1.28).applyAxisAngle(up, yaw).add(origin)
+        direction = target.clone().sub(start)
+        length = direction.length()
+        if (length < 0.001) continue
+        direction.divideScalar(length)
+      } else if (twin) start.addScaledVector(path.crossVectors(up, direction), i ? 0.15 : -0.15)
+      const orientation = new T.Quaternion().setFromUnitVectors(up, direction)
       // A short approach to the near armor face keeps the flash outside the body.
-      const range = Math.max(distance * 0.6, distance - 0.48)
+      const range = Math.max(length * 0.6, length - 0.48)
       shots.push({ start, direction, orientation, range, style, tint: tint.clone(),
         width: style.width * Math.sqrt(unit.damage / 7), age: -i * 0.07, impacted: false })
     }
