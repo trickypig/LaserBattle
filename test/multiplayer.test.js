@@ -35,7 +35,11 @@ test('the right seat has independent orders, steering, loot, boosts and hack coo
   advance(0.2)
   assert.ok(h.x < 19)
   assert.equal(g.hackers[0].x, -19)
+  assert.ok(applyInput(g, 1, { mode: 'steer', forward: 0, turn: 0, strafe: -1 }, true))
+  assert.equal(g.players[1].strafe, -1)
+  assert.equal(applyInput(g, 1, { mode: 'steer', forward: 0, turn: 0, strafe: 2 }, true), false)
   applyInput(g, 1, { mode: 'steer', forward: 0, turn: 0 }, true)
+  assert.equal(g.players[1].strafe, 0)
   const u = g.units[0]
   Object.assign(h, { x: u.x, z: u.z })
   assert.ok(command(g, 'focus', u, 1))

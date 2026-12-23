@@ -8,9 +8,11 @@ export function applyInput(game, side, input, running) {
   const { mode, target } = input
   if (typeof mode !== 'string') return false
   if (mode === 'steer') {
-    const { forward, turn } = input
-    if (!running || ![-1, 0, 1].includes(forward) || ![-1, 0, 1].includes(turn)) return false
-    Object.assign(game.players[side], { forward, turn })
+    // Strafe is optional so clients from before Q/E strafing still steer.
+    const { forward, turn, strafe = 0 } = input
+    const axis = value => [-1, 0, 1].includes(value)
+    if (!running || !axis(forward) || !axis(turn) || !axis(strafe)) return false
+    Object.assign(game.players[side], { forward, turn, strafe })
     return true
   }
   if (mode === 'cancel') {

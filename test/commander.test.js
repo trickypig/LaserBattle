@@ -40,6 +40,23 @@ test('manual steering backs up without turning, rotates in place, and respects c
   assert.equal(h.moving, false)
 })
 
+test('Q/E strafing sidesteps without turning and keeps diagonal speed', () => {
+  const { g, h } = fixture()
+  const start = { ...h }
+  // The left Hacker faces +X, so its right-hand side is +Z.
+  tick(g, dt, undefined, 0, 0, 1)
+  assert.equal(h.task, null)
+  assert.equal(h.angle, start.angle)
+  assert.ok(Math.abs(h.x - start.x) < 1e-8)
+  assert.ok(Math.abs(h.z - start.z - RUN_SPEED * dt) < 1e-8)
+  assert.equal(h.moving, true)
+  tick(g, dt, undefined, 0, 0, -1)
+  assert.ok(distance(h, start) < 1e-8)
+  tick(g, dt, undefined, 1, 0, 1)
+  assert.ok(Math.abs(distance(h, start) - RUN_SPEED * dt) < 1e-8)
+  assert.ok(h.x > start.x && h.z > start.z)
+})
+
 test('only unoccupied ground sends the Hacker on a free move', () => {
   const { g, target } = fixture()
   assert.equal(clickOrder(null, null), 'move')

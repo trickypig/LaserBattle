@@ -59,7 +59,7 @@ export function battle(player = 'night', opponent = player === 'redline' ? 'nigh
   for (const h of hackers) h.x *= scale
   const players = sides.map(() => ({
     mode: 'advance', focus: null, rally: null, boostBeacon: null,
-    inventory: inventory(), nextHack: 0, forward: 0, turn: 0,
+    inventory: inventory(), nextHack: 0, forward: 0, turn: 0, strafe: 0,
   }))
   if (!multiplayer) players[1].nextHack = 14
   const game = {
@@ -239,7 +239,10 @@ function separate(live, fitToField) {
   }
 }
 
-export function tick(game, dt, emit = () => {}, forward = game.players[0].forward, turn = game.players[0].turn) {
+export function tick(
+  game, dt, emit = () => {},
+  forward = game.players[0].forward, turn = game.players[0].turn, strafe = game.players[0].strafe,
+) {
   if (game.winner !== null) return
   game.time += dt
   const live = game.units.filter((u) => u.hp > 0)
@@ -255,8 +258,8 @@ export function tick(game, dt, emit = () => {}, forward = game.players[0].forwar
     if (player.boostBeacon?.until <= game.time) player.boostBeacon = null
     if (player.focus && (player.focus.hp <= 0 || player.focus.team === side)) setOrder(player, 'advance')
   }
-  steer(game.hackers[0], forward, turn, dt)
-  if (game.multiplayer) steer(game.hackers[1], game.players[1].forward, game.players[1].turn, dt)
+  steer(game.hackers[0], forward, turn, dt, strafe)
+  if (game.multiplayer) steer(game.hackers[1], game.players[1].forward, game.players[1].turn, dt, game.players[1].strafe)
   updateCommanders(game, live, dt, emit)
   updateLoot(game, emit)
   const destinations = new Map()
