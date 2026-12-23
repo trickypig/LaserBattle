@@ -29,7 +29,7 @@ export function attachRooms(server, { allowed = null } = {}) {
 
   function finish(room, reason) {
     if (!rooms.delete(room.code)) return
-    for (const peer of room.peers) {
+    for (const peer of [...room.peers, ...room.watchers]) {
       if (reason) send(peer, { error: reason })
       peer.close()
     }
@@ -44,13 +44,14 @@ export function attachRooms(server, { allowed = null } = {}) {
   }
 
   sockets.on('connection', socket => {
-    let room, side
+    let room, side, watching
     const handshake = setTimeout(() => socket.close(), 10000)
     socket.alive = true
     socket.on('pong', () => { socket.alive = true })
     socket.on('error', () => socket.terminate())
     socket.on('close', () => {
       clearTimeout(handshake)
+      watching?.watchers.delete(socket)
       if (!room || rooms.get(room.code) !== room) return
       if (!room.running) return finish(room, 'Opponent left the room.')
       room.game.winner = 1 - side
@@ -75,25 +76,42 @@ export function attachRooms(server, { allowed = null } = {}) {
       if (!msg || typeof msg !== 'object') return reject('Invalid message.')
       if (!room) {
         clearTimeout(handshake)
+        const host = msg.type === 'join' && rooms.get(msg.code)
+        if (msg.type === 'join' && !host) return reject('Room not found. Check the code and try again.')
+        // A join without a team looks up the room first, so the guest can
+        // choose from the teams the host left open. The socket stays open
+        // until the guest picks a team or the room closes.
+        if (host && msg.team === undefined && !watching && !host.game) {
+          if (host.watchers.size >= 4) return reject('This room is busy. Try again shortly.')
+          watching = host
+          host.watchers.add(socket)
+          return send(socket, { taken: host.teams[0], map: host.map })
+        }
         if (typeof msg.team !== 'string' || !Object.hasOwn(factions, msg.team)) return reject('Choose a team.')
-        if (msg.type === 'host' && Number.isInteger(msg.map) && maps[msg.map]) {
+        if (msg.type === 'host' && !watching && Number.isInteger(msg.map) && maps[msg.map]) {
           let code = roomCode()
           while (rooms.has(code)) code = roomCode()
           side = 0
-          room = { code, peers: [socket], teams: [msg.team], map: msg.map, created: now, steps: 0 }
+          room = { code, peers: [socket], watchers: new Set(), teams: [msg.team], map: msg.map, created: now, steps: 0 }
           rooms.set(code, room)
           return send(socket, { code })
         }
-        const host = msg.type === 'join' && rooms.get(msg.code)
-        if (!host) return reject('Room not found. Check the code and try again.')
+        if (!host || (watching && watching !== host)) return reject('Room not found. Check the code and try again.')
         if (host.game) return reject('This room is full.')
         if (msg.team === host.teams[0]) return reject(factions[msg.team].name + ' is taken. Choose another team.')
+        watching = null
+        host.watchers.delete(socket)
         room = host
         side = 1
         room.peers.push(socket)
         room.teams.push(msg.team)
         room.game = battle(...room.teams, maps[room.map], { multiplayer: true })
         room.stream = createStream(room.game)
+        for (const other of room.watchers) {
+          send(other, { error: 'This room is full.' })
+          other.close()
+        }
+        room.watchers.clear()
         room.peers.forEach((peer, local) => send(peer, { teams: room.teams, map: room.map, local }))
         return
       }

@@ -98,10 +98,12 @@ Open `http://localhost:3000/` on the host and `http://<host-LAN-IP>:3000/`
 on the other device. The Node server serves the build and accepts WebSockets
 on the same port. Set `HOST` or `PORT` to override the defaults of `0.0.0.0` and `3000`.
 
-1. The host chooses a team and map, selects **Head-to-head**, then **Create room**.
-2. The guest chooses a different team, selects **Head-to-head**, enters the
-   six-character code and clicks **Join**. The host starts on the left, the
-   guest on the right. Each sees **YOU** above their own Hacker.
+1. The host chooses a team and map, then selects **Create Room** and shares
+   the code.
+2. The guest selects **Join a Game** and enters the six-character code. The
+   host's team is greyed out. The guest picks one of the remaining teams and
+   selects **Join as …**. The host starts on the left, the guest on the right.
+   Each sees **YOU** above their own Hacker.
 3. Choose opening orders and press **Ready** on both clients. The match runs
    continuously, including while a menu is open or a tab is in the background.
    Leaving during play forfeits the match. Create a new room for a rematch.
@@ -151,8 +153,10 @@ server. Private rooms work without a database or PHP endpoint.
    This is public browser configuration. Keep credentials out of Vite variables.
    The file is ignored by Git. Run the usual production build and publish
    `dist/` to IONOS. A hostname change requires a new website build.
-5. Open the IONOS page on two clients, choose different teams, create and
-   join a room, then ready both players. Test the guest controls and result.
+5. Open the IONOS page on two clients. On the first, choose a team and
+   select **Create Room**. On the second, select **Join a Game**, enter the
+   code and pick one of the remaining teams. Ready both players and test the
+   guest controls and result.
 
 The server accepts WebSocket upgrades from `https://laser.trickypig.com`
 by default. To change this list, set `MATCH_ORIGINS` on

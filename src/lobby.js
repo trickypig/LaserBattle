@@ -4,27 +4,48 @@ import { maps } from './field.js'
 const $ = selector => document.querySelector(selector)
 const dialog = $('#lobby')
 
-export function createLobby(onMatch, onMessage, onDisconnect) {
-  let socket, team, map, matched
+// Hosts go straight to a share code. Guests enter a code, learn which team the
+// host took, then choose their own team on the setup screen before joining.
+export function createLobby({ onRoom, onMatch, onMessage, onDisconnect }) {
+  let socket, team, code, stage
   function leave() {
     socket?.close()
     socket = null
-    matched = false
+    stage = null
   }
-  function status(text, code = '') {
+  function status(text, shared = '') {
     $('#room-status').textContent = text
-    $('#room-code').textContent = code
-    $('#room-options').hidden = !!socket
-    $('#close-room').textContent = socket ? 'Cancel' : 'Back to teams'
+    $('#room-code').textContent = shared
+    $('#join-room').hidden = !!socket || stage !== 'code'
+    $('#join-room button').disabled = false
   }
-  function open(selected, mapIndex) {
-    team = selected
-    map = mapIndex
-    dialog.style.setProperty('--chosen', factions[team].color)
-    $('#room-team').textContent = factions[team].name
-    $('#room-map').textContent = 'Host on ' + maps[map].name
+  function show(title, detail) {
+    $('#room-title').textContent = title
+    $('#room-team').textContent = detail
+    $('#room-team').hidden = !detail
     status('')
     dialog.showModal()
+  }
+  function host(selected, map) {
+    leave()
+    team = selected
+    stage = 'host'
+    dialog.style.setProperty('--chosen', factions[team].color)
+    show('Host a match', factions[team].name + ' · ' + maps[map].name)
+    connect({ type: 'host', map })
+  }
+  function join(color) {
+    leave()
+    team = undefined
+    stage = 'code'
+    dialog.style.setProperty('--chosen', color)
+    $('#join-code').value = ''
+    show('Join a game', '')
+    $('#join-code').focus()
+  }
+  function choose(selected) {
+    team = selected
+    return send({ type: 'join', code, team })
   }
   function send(message) {
     if (socket?.readyState !== WebSocket.OPEN) return false
@@ -45,10 +66,13 @@ export function createLobby(onMatch, onMessage, onDisconnect) {
     status('Connecting…')
     function fail(reason) {
       if (socket !== ws) return
-      const inBattle = matched
-      leave()
-      if (inBattle) onDisconnect(reason)
-      else status(reason)
+      const away = stage === 'choosing' || stage === 'battle'
+      socket = null
+      ws.close()
+      if (away) {
+        stage = null
+        onDisconnect(reason)
+      } else status(reason)
     }
     const watch = () => setTimeout(() => fail('Connection timed out. Try again.'), 10000)
     let timeout = watch()
@@ -65,24 +89,28 @@ export function createLobby(onMatch, onMessage, onDisconnect) {
       const message = JSON.parse(data)
       if (message.t !== undefined && message.winner === undefined) timeout = watch()
       if (message.error) return fail(message.error)
-      if (message.code) return status('Share this code. Waiting for another team…', message.code)
-      if (message.teams) {
-        matched = true
+      if (message.code) return status('Share this code with your opponent. Waiting for them to join…', message.code)
+      if (message.taken) {
+        stage = 'choosing'
+        dialog.close()
+        onRoom(message)
+      } else if (message.teams) {
+        stage = 'battle'
         dialog.close()
         onMatch(message)
       } else onMessage(message)
       if (message.winner !== undefined) leave()
     }
   }
-  $('#host-room').onclick = () => connect({ type: 'host', map })
   $('#join-room').onsubmit = e => {
     e.preventDefault()
-    connect({ type: 'join', code: $('#join-code').value.trim().toUpperCase() })
+    code = $('#join-code').value.trim().toUpperCase()
+    connect({ type: 'join', code })
   }
   dialog.oncancel = leave
   $('#close-room').onclick = () => {
     leave()
     dialog.close()
   }
-  return { open, send, leave }
+  return { host, join, choose, send, leave }
 }

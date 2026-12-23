@@ -9,7 +9,10 @@
   <body class="selecting">
     <section id="setup" aria-labelledby="team-title">
       <div class="hangar">
-        <h2 id="team-title">Choose your team</h2>
+        <div class="hangar-top">
+          <h2 id="team-title">Choose your team</h2>
+          <button id="join-game" disabled aria-haspopup="dialog">Join a Game</button>
+        </div>
         <p class="preview-hint">Select a team to see its robots in action.</p>
         <div id="choices" role="group" aria-labelledby="team-title"></div>
         <section id="roster" hidden aria-labelledby="roster-title">
@@ -30,11 +33,23 @@
           </p>
         </section>
         <div class="match">
-          <button data-map title="Switch map (M)">Neon Boulevard (M)</button>
-          <label for="opponent">AI opponent</label>
-          <select id="opponent"></select>
-          <button id="deploy" disabled>Loading arena</button>
-          <button id="multiplayer" disabled aria-haspopup="dialog">Head-to-head</button>
+          <div class="option solo">
+            <span class="label">Map</span>
+            <button data-map title="Switch map (M)">Neon Boulevard (M)</button>
+          </div>
+          <div class="option solo">
+            <label class="label" for="opponent">AI opponent</label>
+            <select id="opponent"></select>
+            <button id="deploy" disabled>Loading arena</button>
+          </div>
+          <div class="option solo">
+            <span class="label">Host a Head-to-Head match</span>
+            <button id="host-match" disabled aria-haspopup="dialog">Create Room</button>
+          </div>
+          <div class="option guest">
+            <button id="join-team">Join match</button>
+            <button id="leave-room">Cancel</button>
+          </div>
         </div>
         <div id="load-error" role="alert"></div>
       </div>
@@ -139,19 +154,15 @@
     <dialog id="lobby" aria-labelledby="room-title">
       <h2 id="room-title">Head-to-head</h2>
       <p id="room-team"></p>
-      <div id="room-options">
-        <button id="host-room">Create room</button>
-        <p id="room-map"></p>
-        <form id="join-room">
-          <label for="join-code">Or join a friend’s room</label>
-          <input id="join-code" placeholder="Room code" required minlength="6" maxlength="6"
-            autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button>Join</button>
-        </form>
-      </div>
+      <form id="join-room">
+        <label for="join-code">Enter your friend’s room code</label>
+        <input id="join-code" placeholder="Room code" required minlength="6" maxlength="6"
+          autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button>Join</button>
+      </form>
       <output id="room-code" aria-live="polite"></output>
       <p id="room-status" role="status"></p>
-      <button id="close-room">Back to teams</button>
+      <button id="close-room">Cancel</button>
     </dialog>
     <dialog id="customizer" aria-labelledby="customizer-title">
       <h2 id="customizer-title">Customize Hacker</h2>

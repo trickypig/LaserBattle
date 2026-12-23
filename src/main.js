@@ -62,7 +62,7 @@ try {
 
 let mapIndex = 0
 function cycleMap() {
-  if (online) return
+  if (online || guest) return
   mapIndex = (mapIndex + 1) % maps.length
   for (const button of document.querySelectorAll('[data-map]')) button.textContent = maps[mapIndex].name + ' (M)'
   if ($('#setup').hidden) reset()
@@ -94,6 +94,12 @@ function selectFaction(key) {
   }
   opponent.value = rival === player ? previousPlayer : rival
   $('#setup').style.setProperty('--chosen', factions[player].color)
+  $('#join-team').textContent = 'Join as ' + factions[player].name
+}
+function pickTeam(id) {
+  selectFaction(id)
+  rosterView.select(factions[id])
+  $('#setup').scrollTop = 0
 }
 for (const [id, faction] of Object.entries(factions)) {
   const button = document.createElement('button')
@@ -109,17 +115,44 @@ for (const [id, faction] of Object.entries(factions)) {
       <strong>${faction.name}</strong>
       <span>${roster.join(' · ')}</span>
     </span>`
-  button.onclick = () => {
-    selectFaction(id)
-    rosterView.select(faction)
-    $('#setup').scrollTop = 0
-  }
+  button.onclick = () => pickTeam(id)
   $('#choices').append(button)
 }
 selectFaction(player)
-let online, ready, forfeit
-const lobby = createLobby(
-  ({ teams, map, local }) => {
+let online, ready, forfeit, guest
+const setupText = { title: $('#team-title').textContent, hint: $('.preview-hint').textContent }
+// After entering a room code the guest picks from the teams the host left.
+function enterGuest({ taken, map }) {
+  guest = { taken, map }
+  document.body.classList.add('guest')
+  for (const button of document.querySelectorAll('#choices button')) {
+    button.disabled = button.dataset.key === taken
+    button.title = button.disabled ? 'Taken by the host' : ''
+  }
+  $('#team-title').textContent = 'Choose your team'
+  $('.preview-hint').textContent =
+    'The host commands ' + factions[taken].name + ' on ' + maps[map].name + '. Pick one of the remaining teams.'
+  $('#join-team').disabled = false
+  $('#load-error').textContent = ''
+  if (player === taken) pickTeam(Object.keys(factions).find(id => id !== taken))
+  else selectFaction(player)
+  $('#join-team').focus()
+}
+function exitGuest() {
+  if (!guest) return
+  guest = null
+  document.body.classList.remove('guest')
+  for (const button of document.querySelectorAll('#choices button')) {
+    button.disabled = false
+    button.title = ''
+  }
+  $('#team-title').textContent = setupText.title
+  $('.preview-hint').textContent = setupText.hint
+}
+const lobby = createLobby({
+  onRoom: enterGuest,
+  onMatch({ teams, map, local }) {
+    exitGuest()
     const match = battle(...teams, maps[map], { multiplayer: true, local })
     online = replica(match, (...args) => {
       // Avoid replaying a backlog of shots and sounds after a hidden tab resumes.
@@ -129,7 +162,7 @@ const lobby = createLobby(
     deploy(match)
     notify(maps[map].name + ' · You command the ' + (local ? 'right' : 'left') + ' team')
   },
-  message => {
+  onMessage(message) {
     if (message.start) {
       modal.close()
       begin()
@@ -148,15 +181,25 @@ const lobby = createLobby(
       }
     }
   },
-  reason => {
+  onDisconnect(reason) {
     showSetup()
     $('#load-error').textContent = reason
   },
-)
-$('#multiplayer').onclick = () => {
+})
+$('#host-match').onclick = () => {
   $('#load-error').textContent = ''
-  lobby.open(player, mapIndex)
+  lobby.host(player, mapIndex)
 }
+$('#join-game').onclick = () => {
+  $('#load-error').textContent = ''
+  lobby.join(factions[player].color)
+}
+$('#join-team').onclick = () => {
+  if (!lobby.choose(player)) return
+  $('#join-team').disabled = true
+  $('#join-team').textContent = 'Joining…'
+}
+$('#leave-room').onclick = showSetup
 function steerOnline() {
   if (!online || !running || game.winner !== null) return
   lobby.send({
@@ -177,6 +220,7 @@ function issue(mode, target) {
 }
 function showSetup() {
   lobby.leave()
+  exitGuest()
   online = null
   modal.close()
   running = false
@@ -513,7 +557,8 @@ createView(field)
     refreshAvatar()
     $('#avatar').disabled = false
     $('#deploy').disabled = false
-    $('#multiplayer').disabled = false
+    $('#host-match').disabled = false
+    $('#join-game').disabled = false
     $('#deploy').textContent = 'Deploy team'
     start.disabled = false
     start.querySelector('span').textContent = 'Start battle'

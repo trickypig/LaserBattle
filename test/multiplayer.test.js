@@ -158,7 +158,19 @@ test('two sockets share a room, wait for readiness and continue through server d
   const join = team => connect({ type: 'join', team, code })
   const duplicate = await join('night')
   assert.match((await duplicate.next()).error, /taken/)
-  const guest = await join('feral')
+  const missing = await connect({ type: 'join', code: 'ZZZZZZ' })
+  assert.match((await missing.next()).error, /not found/)
+  // Guests look the room up first, then choose from the remaining teams.
+  const careless = await connect({ type: 'join', code })
+  assert.deepEqual(await careless.next(), { taken: 'night', map: 2 })
+  careless.send({ type: 'join', code, team: 'night' })
+  assert.match((await careless.next()).error, /taken/)
+  const rival = await connect({ type: 'join', code })
+  assert.deepEqual(await rival.next(), { taken: 'night', map: 2 })
+  const guest = await connect({ type: 'join', code })
+  assert.deepEqual(await guest.next(), { taken: 'night', map: 2 })
+  guest.send({ type: 'join', code, team: 'feral' })
+  assert.match((await rival.next()).error, /full/)
   assert.deepEqual(await host.next(), { teams: ['night', 'feral'], map: 2, local: 0 })
   assert.equal((await guest.next()).local, 1)
   const third = await join('redline')
@@ -183,4 +195,25 @@ test('two sockets share a room, wait for readiness and continue through server d
   guest.close()
   while (!(await host.next()).forfeit) { /* drain in-flight frames */ }
   assert.equal((await host.next()).winner, 0)
+})
+
+test('a guest choosing a team hears when the host leaves', { timeout: 5000 }, async t => {
+  const { server } = createGameServer()
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  async function connect(request) {
+    const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/match', { origin: 'https://laser.trickypig.com' })
+    t.after(() => ws.terminate())
+    const messages = on(ws, 'message')
+    await once(ws, 'open')
+    ws.send(JSON.stringify(request))
+    return { close: () => ws.close(), next: async () => JSON.parse((await messages.next()).value[0]) }
+  }
+  const host = await connect({ type: 'host', team: 'redline', map: 0 })
+  const { code } = await host.next()
+  const guest = await connect({ type: 'join', code })
+  assert.deepEqual(await guest.next(), { taken: 'redline', map: 0 })
+  host.close()
+  assert.match((await guest.next()).error, /left/)
 })

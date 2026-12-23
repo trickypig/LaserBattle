@@ -132,17 +132,62 @@
   text-transform: uppercase;
   letter-spacing: -0.02em;
 }
+.hangar-top {
+  position: relative;
+}
+#join-game {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 5px;
+  font: 700 13px var(--display);
+}
 .match {
   margin: clamp(24px, 5vh, 62px) auto 0;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
   align-items: center;
+  gap: 12px 14px;
+  width: min(100%, 720px);
+}
+.match .option {
+  display: contents;
+}
+.match .label {
+  font-size: 20px;
+  color: #c7d3eb;
+  text-align: left;
+}
+.match [data-map],
+#host-match {
+  grid-column: 2 / -1;
+}
+.guest .match .solo,
+.guest #join-game {
+  display: none;
+}
+.match .guest {
+  display: none;
+}
+.guest .match .guest {
+  display: flex;
+  grid-column: 1 / -1;
   justify-content: center;
   gap: 14px;
 }
-.match label {
-  font-size: 20px;
-  color: #c7d3eb;
+#join-team {
+  min-width: 260px;
+  background: var(--chosen);
+  color: #03111b;
+  font: 900 15px var(--display);
+}
+#choices button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(1) brightness(0.45);
+  transform: none;
 }
 .match select,
 .match button {
@@ -234,14 +279,28 @@
     font-size: clamp(20px, 6vw, 30px);
   }
   .match {
-    gap: 10px;
+    gap: 8px 10px;
+    grid-template-columns: 1fr max-content;
+  }
+  .match .label {
+    grid-column: 1 / -1;
+    font-size: 17px;
+    margin-top: 6px;
+  }
+  .match [data-map],
+  #host-match {
+    grid-column: 1 / -1;
   }
   .match select {
-    flex: 1;
     height: 42px;
   }
+  #join-game {
+    position: static;
+    transform: none;
+    margin-top: 10px;
+  }
   #deploy {
-    width: 100%;
+    min-width: 150px;
     height: 46px;
   }
 }
@@ -580,7 +639,7 @@
 #customizer form button {
   width: 100%;
 }
-#multiplayer, #host-room, #join-room button {
+#host-match, #join-game, #join-room button, #leave-room {
   border-color: var(--chosen);
   color: var(--chosen);
   background: color-mix(in srgb, var(--chosen) 8%, #071122);
@@ -602,16 +661,18 @@
   letter-spacing: .13em;
   user-select: all;
 }
-#room-map, #room-status {
+#room-status {
   color: #c7d3eb;
   margin: 10px 0 18px;
 }
 #join-room {
-  border-top: 1px solid #34425f;
   display: grid;
   grid-template-columns: 1fr 30%;
   gap: 10px;
-  padding-top: 18px;
+  margin-top: 14px;
+}
+#join-room[hidden] {
+  display: none;
 }
 #join-room label {
   grid-column: 1 / -1;
