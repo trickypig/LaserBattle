@@ -30,9 +30,9 @@ const orders = [...document.querySelectorAll('[data-mode]')]
 const hints = {
   advance: 'Move in and attack nearby enemies',
   hold: 'Stand ground and take 26% less damage',
-  speed: 'Place a Speed beacon ? +40% movement',
-  power: 'Place a Power beacon ? +30% damage',
-  shield: 'Place a Shield beacon ? 30% less incoming damage',
+  speed: 'Place a Speed beacon · +60% movement speed',
+  power: 'Place a Power beacon · +50% damage and size',
+  shield: 'Place a Shield beacon · 40% less incoming damage',
   rally: 'Choose where your Hacker should deploy the dish',
   focus: 'Pick an enemy for your Hacker to tag with a beacon',
   hack: 'Pick a robot to plant a device and take control for 9s or reclaim it',
@@ -510,7 +510,7 @@ function event(type, u, v) {
     tone(520, 1050)
     return notify(type === 'rally' ? 'Dish online · Regrouping' : 'Beacon attached · Focusing ' + u.type)
   }
-  view.effect(type, u, v)
+  view.effect(game, type, u, v)
   if (type === 'hack') {
     if (pending === 'hack') pending = null
     tone(250, 1500, 0.38)

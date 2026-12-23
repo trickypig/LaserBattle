@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { weaponEffects } from './weapon-effects.js'
-import { BEACON_RADIUS, BEACON_DURATION, boosts, boostFor } from './boosts.js'
+import { BEACON_RADIUS, BEACON_DURATION, boosts, boostFor, modelScale } from './boosts.js'
+import { unitEffects } from './unit-effects.js'
 import { lootColor } from './loot.js'
 import { arena, barricades, pickupCrate } from './arena.js'
 import { maps, distance } from './field.js'
@@ -77,6 +78,7 @@ export function robot(
       rows: { value: new T.Vector3() },
       attack: { value: new T.Vector4() },
       pulse: { value: 0 },
+      power: { value: 0 },
       armor: { value: paint(faction.armor) },
       trim: { value: paint(faction.trim) },
       team: { value: teams[unit.team] },
@@ -113,7 +115,7 @@ export function robot(
       }`,
     fragmentShader: `
       uniform vec3 team,accent,armor,trim;
-      uniform float flash,home,pulse;
+      uniform float flash,home,pulse,power;
       varying float mat;
       varying vec3 world;
       void main(){
@@ -133,6 +135,7 @@ export function robot(
         if(mat>4.5) light=accent;
         if(mat>5.5) light=mix(accent,vec3(1.),.53);
         if(mat>3.5) light+=pulse*(team*.55+vec3(.32));
+        light+=vec3(1.,.39,.09)*power*(.035+edge);
         gl_FragColor=vec4(light+flash*vec3(.7,.75,.8),1.);
       }`,
   })
@@ -141,7 +144,11 @@ export function robot(
   let phase = unit.type === 'enforcer' ? 0 : unit.index * 0.13
   return {
     mesh,
-    update(u, dt, t, previewPhase) {
+    update(u, dt, t, previewPhase, boost) {
+      const scale = modelScale(boost)
+      if (previewPhase === undefined) mesh.scale.setScalar(sizes[u.type] * scale)
+      material.uniforms.power.value = boost === 'power' ? 0.68 + 0.18 * Math.sin(t * 6) : 0
+      if (boost === 'speed') dt *= boosts.speed.multiplier
       if (previewPhase !== undefined) phase = previewPhase
       else if (u.type === 'dragonfly') phase += dt / 3
       else if (u.moving) phase += dt * u.stridesPerSecond
@@ -171,8 +178,8 @@ export function robot(
       material.uniforms.flash.value = u.hit * 4
       mesh.position.set(u.x, 0.025 + 0.025 * Math.sin(t * 3 + u.index), u.z)
       mesh.rotation.set(0, u.angle, 0, 'YXZ')
-      if (u.type === 'dragonfly') mesh.position.y += 1.1
-      if (u.type === 'viper') mesh.translateZ(-0.85)
+      if (u.type === 'dragonfly') mesh.position.y += 1.1 * scale
+      if (u.type === 'viper') mesh.translateZ(-0.85 * scale)
     },
   }
 }
@@ -386,7 +393,7 @@ export async function createView(canvas) {
     bar.className = 'bar'
     bar.innerHTML = '<i></i><span></span>'
     markers.append(bar)
-    return { ring, bar }
+    return { ring, bar, status: unitEffects(robots, weapons) }
   }
   const rally = pad()
   rally.scale.setScalar(8)
@@ -455,6 +462,7 @@ export async function createView(canvas) {
     })
     game.units.forEach((unit, i) => {
       const model = (models[i] ??= makeMarker())
+      model.status.reset()
       if (model.bot) {
         robots.remove(model.bot.mesh)
         model.bot.mesh.material.dispose()
@@ -464,12 +472,14 @@ export async function createView(canvas) {
     })
   }
   const sparkShape = new T.OctahedronGeometry(1)
-  function effect(type, u, v) {
-    const origin = new T.Vector3(u.x, heights[u.type] * 0.64, u.z)
+  function effect(game, type, u, v) {
+    const scale = modelScale(boostFor(game, u))
+    const origin = new T.Vector3(u.x, heights[u.type] * 0.64 * scale, u.z)
     const color = teams[u.team]
     if (type === 'beam') {
-      const end = new T.Vector3(v.x, heights[v.type] * 0.55, v.z)
-      weapons.fire(u, origin, end, color)
+      const targetScale = modelScale(boostFor(game, v))
+      const end = new T.Vector3(v.x, heights[v.type] * 0.55 * targetScale, v.z)
+      weapons.fire(u, origin, end, color, scale, targetScale)
     } else {
       for (let i = 0; i < 24; i++) {
         const mesh = new T.Mesh(
@@ -509,18 +519,20 @@ export async function createView(canvas) {
       unit = null
     game.units.forEach((u) => {
       if (u.hp <= 0 || (enemiesOnly && u.team === game.local)) return
-      if (hiddenByCover(u.x, heights[u.type] * 0.6, u.z)) return
+      const scale = modelScale(boostFor(game, u))
+      const h = heights[u.type] * scale
+      if (hiddenByCover(u.x, h * 0.6, u.z)) return
       const bottom = project(u.x, 0, u.z),
-        top = project(u.x, heights[u.type], u.z)
+        top = project(u.x, h, u.z)
       if (!bottom.visible || !top.visible) return
       const height = bottom.y - top.y
       // Cover the head and tail as well as the ring for long, low bodies.
-      const length = Math.min(2, assets[u.type].geo.boundingBox.max.z * sizes[u.type])
-      const tip = Math.min(2, -assets[u.type].geo.boundingBox.min.z * sizes[u.type])
+      const length = Math.min(2, assets[u.type].geo.boundingBox.max.z * sizes[u.type]) * scale
+      const tip = Math.min(2, -assets[u.type].geo.boundingBox.min.z * sizes[u.type]) * scale
       const along = (offset) =>
         project(
           u.x + Math.sin(u.angle) * offset,
-          heights[u.type] * 0.5,
+          h * 0.5,
           u.z + Math.cos(u.angle) * offset,
         )
       const a = along(-tip),
@@ -530,7 +542,7 @@ export async function createView(canvas) {
       if (!a.visible || !b.visible) return
       const f = T.MathUtils.clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
       const d = Math.hypot(
-        (a.x + dx * f - x) / Math.max(20, height * 0.52, innerWidth * 0.019),
+        (a.x + dx * f - x) / Math.max(20, height * 0.52, innerWidth * 0.019 * scale),
         (a.y + dy * f - y) / Math.max(24, height * 0.79),
       )
       if (d < best) {
@@ -583,19 +595,23 @@ export async function createView(canvas) {
       destination.scale.setScalar((task.target.type ? 7 : 4) + 0.4 * Math.sin(t * 6))
     }
     game.units.forEach((u, i) => {
-      const { bot, ring, bar } = models[i]
+      const { bot, ring, bar, status } = models[i]
       ring.visible = bot.mesh.visible = u.hp > 0
       bar.hidden = u.hp <= 0
-      if (u.hp <= 0) return
-      bot.update(u, dt, t)
+      if (u.hp <= 0) return status.reset()
+      const boost = boostFor(game, u)
+      const scale = modelScale(boost)
+      const height = heights[u.type] * scale
+      bot.update(u, dt, t, undefined, boost)
+      status.update(u, bot.mesh, height, boost, game.time)
       ring.position.set(u.x, 0.02, u.z)
-      ring.scale.setScalar(u.heavy ? 5.8 : 4.52)
+      ring.scale.setScalar((u.heavy ? 5.8 : 4.52) * scale)
       ring.material.uniforms.color.value = teams[u.team]
       ring.material.uniforms.selected.value = Number(
         u === game.focus || u === hover || u === task?.target,
       )
-      const p = project(u.x, heights[u.type] + 0.35, u.z)
-      bar.hidden = !p.visible || hiddenByCover(u.x, heights[u.type] * 0.6, u.z)
+      const p = project(u.x, height + 0.35, u.z)
+      bar.hidden = !p.visible || hiddenByCover(u.x, height * 0.6, u.z)
       bar.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       bar.style.setProperty('--team', game.sides[u.team].color)
@@ -607,8 +623,7 @@ export async function createView(canvas) {
         )
         if (nearby.length && !nearby.some((ally) => game.map.robots.canSee(ally, u))) label = 'IN COVER'
       }
-      const boost = boostFor(game, u)
-      if (boost) label = [label, boosts[boost].label.toUpperCase()].filter(Boolean).join(' ? ')
+      if (boost) label = [label, boosts[boost].label.toUpperCase()].filter(Boolean).join(' · ')
       bar.lastChild.textContent = u.until ? 'HACK ' + Math.ceil(u.until - game.time) + 's ' + label : label
     })
     beaconFields.forEach(({ field, perimeter, wave }, side) => {

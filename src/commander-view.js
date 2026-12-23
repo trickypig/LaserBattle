@@ -2,6 +2,7 @@ import * as T from 'three'
 import { createHacker, createProp } from './player.js'
 import { durations } from './commander.js'
 import { distance } from './field.js'
+import { boostFor, modelScale } from './boosts.js'
 
 // Keep the dashed route on the same corner graph the commander follows.
 function routeLine(color) {
@@ -103,7 +104,8 @@ export function commanderView(asset, team, teams, heights) {
     const stolen = game.units.find((u) => u.hp > 0 && u.team === team && u.until)
     implant.mesh.visible = !!stolen
     if (stolen) {
-      implant.mesh.position.set(stolen.x, heights[stolen.type] * 0.65, stolen.z + 0.85)
+      const scale = modelScale(boostFor(game, stolen))
+      implant.mesh.position.set(stolen.x, heights[stolen.type] * 0.65 * scale, stolen.z + 0.85 * scale)
       implant.update(dt)
     }
     const carrying = !stolen && !focus
@@ -138,7 +140,7 @@ export function commanderView(asset, team, teams, heights) {
     beacon.mesh.visible = !!target && target.hp > 0
     if (beacon.mesh.visible) {
       const pos = beacon.mesh.position
-      pos.set(target.x, heights[target.type] + 0.12, target.z)
+      pos.set(target.x, heights[target.type] * modelScale(boostFor(game, target)) + 0.12, target.z)
       if (flying) {
         const t = task.elapsed / durations.flight
         pos.lerp(origin, 1 - t)

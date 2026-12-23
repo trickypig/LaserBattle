@@ -55,6 +55,11 @@ Opening assignments start when the battle begins.
 
 You start with one Override Chip and no satellites. Run to a lit crate to collect its item, or click the crate to send your Hacker. Action buttons show your stock. A completed hack spends one chip, and a completed boost deployment spends one matching satellite.
 
+Each satellite boosts friendly robots inside its ring for 12 seconds. Deploying another replaces it.
+Speed leaves cyan streaks and increases movement speed by 60%. Power makes robots look 50% bigger
+and deal 50% more damage. Shield surrounds them with a violet barrier and cuts incoming damage by 40%.
+
+Hacked robots throw off sparks while under enemy control.
 Both Hackers must reach a robot and complete the plant to change its allegiance.
 The player's 16-second cooldown starts on success. If a target dies or rejoins
 your side, the Hacker stops without spending the cooldown. Hackers are immune

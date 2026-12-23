@@ -15,6 +15,8 @@ const styles = {
 const up = new T.Vector3(0, 1, 0)
 const white = new T.Color(2.2, 2.2, 2.2)
 const hot = new T.Color(1.8, 0.54, 0.09)
+const electric = new T.Color(0.28, 0.86, 2)
+const gold = new T.Color(2, 1.15, 0.14)
 
 // Two instanced draws cover every bolt and ember, including simultaneous volleys.
 export function weaponEffects(scene) {
@@ -42,7 +44,7 @@ export function weaponEffects(scene) {
     mesh.instanceMatrix.needsUpdate = true
     mesh.instanceColor.needsUpdate = true
   }
-  function fire(unit, origin, target, tint) {
+  function fire(unit, origin, target, tint, scale = 1, targetScale = 1) {
     const style = styles[weapons[unit.type]]
     const aim = target.clone().sub(origin)
     const distance = aim.length()
@@ -55,17 +57,29 @@ export function weaponEffects(scene) {
       if (unit.type === 'enforcer') {
         // Recoiled muzzle centers at the two shot markers, in world units.
         const yaw = unit.angle ?? Math.atan2(-aim.x, -aim.z)
-        start.set(i ? -0.6 : 0.6, 0.07, -1.28).applyAxisAngle(up, yaw).add(origin)
+        start.set(i ? -0.6 : 0.6, 0.07, -1.28).multiplyScalar(scale).applyAxisAngle(up, yaw).add(origin)
         direction = target.clone().sub(start)
         length = direction.length()
         if (length < 0.001) continue
         direction.divideScalar(length)
-      } else if (twin) start.addScaledVector(path.crossVectors(up, direction), i ? 0.15 : -0.15)
+      } else if (twin) start.addScaledVector(path.crossVectors(up, direction), (i ? 0.15 : -0.15) * scale)
       const orientation = new T.Quaternion().setFromUnitVectors(up, direction)
       // A short approach to the near armor face keeps the flash outside the body.
-      const range = Math.max(length * 0.6, length - 0.48)
+      const range = Math.max(length * 0.6, length - 0.48 * targetScale)
       shots.push({ start, direction, orientation, range, style, tint: tint.clone(),
-        width: style.width * Math.sqrt(unit.damage / 7), age: -i * 0.07, impacted: false })
+        width: style.width * scale * Math.sqrt(unit.damage / 7), age: -i * 0.07, impacted: false })
+    }
+  }
+  function shortCircuit(unit, height) {
+    const side = Math.random() * Math.PI
+    for (let i = 0; i < 14; i++) {
+      const angle = side + (i % 2) * Math.PI + (Math.random() - 0.5) * 2.4
+      const dx = Math.sin(angle), dz = Math.cos(angle)
+      const speed = 4 + Math.random() * 5
+      const pos = new T.Vector3(unit.x + dx * 0.58, height * 0.76, unit.z + dz * 0.58)
+      const velocity = new T.Vector3(dx * speed, 1 + Math.random() * 6, dz * speed)
+      particles.push({ pos, velocity, age: 0, duration: 0.36 + Math.random() * 0.18,
+        width: 0.074 + Math.random() * 0.045, tint: i % 3 ? gold : electric, arc: true })
     }
   }
   function impact(shot) {
@@ -106,12 +120,14 @@ export function weaponEffects(scene) {
       const p = particles[i]
       p.age += dt
       if (p.age >= p.duration || p.pos.y <= 0) { particles.splice(i, 1); continue }
-      const life = 1 - p.age / p.duration
+      const remaining = 1 - p.age / p.duration
+      const life = p.arc ? Math.sqrt(remaining) : remaining
       p.velocity.y -= 19 * dt
       p.pos.addScaledVector(p.velocity, dt)
       transform.position.copy(p.pos)
       transform.quaternion.setFromUnitVectors(up, path.copy(p.velocity).normalize())
-      transform.scale.set(p.width * life, 0.035 + p.velocity.length() * 0.031 * life, p.width * life)
+      const length = 0.035 + p.velocity.length() * (p.arc ? 0.057 : 0.031) * life
+      transform.scale.set(p.width * life, length, p.width * life)
       stamp(embers, color.copy(p.tint).lerp(white, life ** 3).multiplyScalar(life))
     }
   }
@@ -119,5 +135,5 @@ export function weaponEffects(scene) {
     shots.length = particles.length = 0
     beams.count = embers.count = 0
   }
-  return { fire, update, clear }
+  return { fire, shortCircuit, update, clear }
 }

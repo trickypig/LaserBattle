@@ -62,12 +62,12 @@ test('speed increases travel distance while power and shield modify actual hits'
     return Math.hypot(a.x + 1, a.z - 6)
   }
   assert.ok(travel(null) > 0)
-  assert.ok(Math.abs(travel('speed') / travel(null) - 1.4) < 1e-6)
+  assert.ok(Math.abs(travel('speed') / travel(null) - 1.6) < 1e-6)
   for (const mode of ['power', 'shield']) {
     const { g, a, b } = duel(mode)
     command(g, 'hold')
     advance(g, 1)
-    assert.ok(Math.abs(b.max - b.hp - a.damage * (mode === 'power' ? 1.3 : 1)) < 1e-6)
-    assert.ok(Math.abs(a.max - a.hp - b.damage * 0.74 * (mode === 'shield' ? 0.7 : 1)) < 1e-6)
+    assert.ok(Math.abs(b.max - b.hp - a.damage * (mode === 'power' ? 1.5 : 1)) < 1e-6)
+    assert.ok(Math.abs(a.max - a.hp - b.damage * 0.74 * (mode === 'shield' ? 0.6 : 1)) < 1e-6)
   }
 })
