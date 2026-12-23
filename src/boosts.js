@@ -9,6 +9,6 @@ export const boosts = {
 }
 export const isBoost = mode => Object.hasOwn(boosts, mode)
 export function boostFor(game, unit) {
-  const b = game.boostBeacon
+  const b = game.players[unit.team].boostBeacon
   return b && b.until > game.time && unit.team === b.team && distance(unit, b) <= BEACON_RADIUS ? b.mode : null
 }

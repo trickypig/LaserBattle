@@ -13,9 +13,10 @@ export const lootColor = item => boosts[item]?.color ?? '#ffcf62'
 const sites = [[-20, -4], [-18, 4], [-12, -12], [-10, 5], [-2, -7], [1, 11],
   [5, 5.5], [12, -5], [19, 1], [22, 11]]
 
+export const inventory = () => ({ hack: 1, speed: 0, power: 0, shield: 0 })
+
 export function createLoot(map = maps[0]) {
   return {
-    inventory: { hack: 1, speed: 0, power: 0, shield: 0 },
     crates: (map.crateSites ?? sites).map(([x, z], i) => {
       const scale = map.field.width / maps[0].field.width
       const site = map.crateSites ? { x, z } : map === maps[1] && (i === 4 || i === 5)
@@ -32,12 +33,15 @@ export function updateLoot(game, emit, random = Math.random) {
     if (crate.capture && game.time - crate.capture.start >= CAPTURE_DURATION) crate.capture = null
     if (!crate.item) continue
     if (game.time >= crate.until) crate.item = null
-    else if (distance(game.hackers[0], crate) <= 1.15) {
+    else {
+      const side = game.hackers.findIndex(h => (game.multiplayer || !h.team) && distance(h, crate) <= 1.15)
+      if (side < 0) continue
       const item = crate.item
       crate.capture = { item, start: game.time }
       crate.item = null
-      game.inventory[item]++
-      emit('pickup', item)
+      game.players[side].inventory[item]++
+      if (game.multiplayer) emit('pickup', item, side)
+      else emit('pickup', item)
     }
   }
   if (game.time < game.nextCrate) return

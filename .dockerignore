@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!server/
+!server/*.js
+!src/
+!src/*.js
+!test/
+!test/multiplayer.test.js

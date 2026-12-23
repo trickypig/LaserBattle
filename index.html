@@ -34,6 +34,7 @@
           <label for="opponent">AI opponent</label>
           <select id="opponent"></select>
           <button id="deploy" disabled>Loading arena</button>
+          <button id="multiplayer" disabled aria-haspopup="dialog">Head-to-head</button>
         </div>
         <div id="load-error" role="alert"></div>
       </div>
@@ -135,6 +136,23 @@
         </button>
       </div>
     </main>
+    <dialog id="lobby" aria-labelledby="room-title">
+      <h2 id="room-title">Head-to-head</h2>
+      <p id="room-team"></p>
+      <div id="room-options">
+        <button id="host-room">Create room</button>
+        <p id="room-map"></p>
+        <form id="join-room">
+          <label for="join-code">Or join a friend’s room</label>
+          <input id="join-code" placeholder="Room code" required minlength="6" maxlength="6"
+            autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button>Join</button>
+        </form>
+      </div>
+      <output id="room-code" aria-live="polite"></output>
+      <p id="room-status" role="status"></p>
+      <button id="close-room">Back to teams</button>
+    </dialog>
     <dialog id="customizer" aria-labelledby="customizer-title">
       <h2 id="customizer-title">Customize Hacker</h2>
       <canvas id="skin-preview" width="384" height="384" aria-label="Selected Hacker outfit"></canvas>

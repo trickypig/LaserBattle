@@ -4,10 +4,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node server/start.js",
+    "start:match": "node server/start.js --match-only",
     "build": "vite build",
     "test": "node --test"
   },
   "dependencies": {
+    "sirv": "^3.0.2",
+    "ws": "^8.20.0"
+  },
+  "devDependencies": {
     "@fontsource/orbitron": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.1",
     "three": "^0.180.0",

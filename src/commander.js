@@ -33,9 +33,9 @@ const actions = {
   hack: { range: 1.35, phase: 'plant' },
 }
 
-export function clickOrder(pending, unit) {
+export function clickOrder(pending, unit, side = 0) {
   if (pending === 'rally' || isBoost(pending)) return pending
-  if (unit) return unit.team ? pending || 'focus' : null
+  if (unit) return unit.team !== side ? pending || 'focus' : null
   return pending ? null : 'move'
 }
 

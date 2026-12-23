@@ -580,3 +580,49 @@
 #customizer form button {
   width: 100%;
 }
+#multiplayer, #host-room, #join-room button {
+  border-color: var(--chosen);
+  color: var(--chosen);
+  background: color-mix(in srgb, var(--chosen) 8%, #071122);
+}
+#lobby {
+  text-align: center;
+}
+#lobby button, #join-code {
+  width: 100%;
+  border-radius: 5px;
+  height: 46px;
+}
+#room-team, #room-code {
+  color: var(--chosen);
+  font: 700 19px var(--display);
+}
+#room-code {
+  font-size: clamp(24px, 5vw, 38px);
+  letter-spacing: .13em;
+  user-select: all;
+}
+#room-map, #room-status {
+  color: #c7d3eb;
+  margin: 10px 0 18px;
+}
+#join-room {
+  border-top: 1px solid #34425f;
+  display: grid;
+  grid-template-columns: 1fr 30%;
+  gap: 10px;
+  padding-top: 18px;
+}
+#join-room label {
+  grid-column: 1 / -1;
+}
+#join-code {
+  min-width: 0;
+  text-align: center;
+  font: 700 16px var(--display);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  border: 1px solid #526680;
+  color: white;
+  background: #071122;
+}

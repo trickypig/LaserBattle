@@ -1,4 +1,4 @@
-import { createLoot, updateLoot } from './loot.js'
+import { createLoot, inventory, updateLoot } from './loot.js'
 import { factions, unitProfile } from './factions.js'
 import { BEACON_DURATION, boostFor, boosts, isBoost } from './boosts.js'
 import { firingPosition } from './positioning.js'
@@ -43,7 +43,8 @@ function recruit(home, faction, [col, z, slot], index) {
   }
 }
 
-export function battle(player = 'night', opponent = player === 'redline' ? 'night' : 'redline', map = maps[0]) {
+export function battle(player = 'night', opponent = player === 'redline' ? 'night' : 'redline', map = maps[0],
+  { multiplayer = false, local = 0 } = {}) {
   const sides = [factions[player], factions[opponent]]
   if (!sides.every(Boolean) || player === opponent) throw new Error('Choose two different factions')
   const units = sides.flatMap((faction, home) => formation.map((p, i) => recruit(home, faction, p, i)))
@@ -56,21 +57,31 @@ export function battle(player = 'night', opponent = player === 'redline' ? 'nigh
   }
   const hackers = [commander(0, map.hackers), commander(1, map.hackers)]
   for (const h of hackers) h.x *= scale
-  return {
+  const players = sides.map(() => ({
+    mode: 'advance', focus: null, rally: null, boostBeacon: null,
+    inventory: inventory(), nextHack: 0, forward: 0, turn: 0,
+  }))
+  if (!multiplayer) players[1].nextHack = 14
+  const game = {
     map,
     ...createLoot(map),
     sides,
     units,
     hackers,
     time: 0,
-    mode: 'advance',
-    focus: null,
-    rally: null,
-    boostBeacon: null,
-    nextHack: 0,
-    enemyHack: 14,
+    multiplayer, local, players,
+    get enemyHack() { return players[1].nextHack },
+    set enemyHack(time) { players[1].nextHack = time },
     winner: null,
   }
+  // Existing HUD and solo callers use these as the local player's state.
+  for (const key of ['mode', 'focus', 'rally', 'boostBeacon', 'inventory', 'nextHack']) {
+    Object.defineProperty(game, key, {
+      get: () => players[local][key],
+      set: value => { players[local][key] = value },
+    })
+  }
+  return game
 }
 
 function setOrder(game, mode, target) {
@@ -79,28 +90,30 @@ function setOrder(game, mode, target) {
   game.rally = mode === 'rally' ? target : null
 }
 
-export function cancelOrder(game) {
-  game.hackers[0].task = null
+export function cancelOrder(game, side = game.local) {
+  game.hackers[side].task = null
 }
 
-export function command(game, mode, target) {
+export function command(game, mode, target, side = game.local) {
   if (game.winner !== null) return false
-  if (isBoost(mode) && !game.inventory[mode]) return false
-  if (mode === 'hack') return hack(game, target)
+  const player = game.players[side]
+  if (isBoost(mode) && !player.inventory[mode]) return false
+  if (mode === 'hack') return hack(game, target, side)
   if (mode === 'focus' && !game.units.includes(target)) return false
   if (mode === 'focus' || mode === 'rally' || mode === 'move' || isBoost(mode))
-    return dispatch(game.hackers[0], mode, target)
-  cancelOrder(game)
-  setOrder(game, mode)
+    return dispatch(game.hackers[side], mode, target)
+  if (mode !== 'advance' && mode !== 'hold') return false
+  cancelOrder(game, side)
+  setOrder(player, mode)
   return true
 }
 
-export function hack(game, unit, side = 0) {
+export function hack(game, unit, side = game.local) {
   if (
     game.winner !== null ||
-    (!side && !game.inventory.hack) ||
+    (!game.players[side].inventory.hack && (!side || game.multiplayer)) ||
     !game.units.includes(unit) ||
-    game.time < (side ? game.enemyHack : game.nextHack)
+    game.time < game.players[side].nextHack
   )
     return false
   return dispatch(game.hackers[side], 'hack', unit)
@@ -111,34 +124,36 @@ function takeControl(game, unit, side) {
   unit.attack = null
   unit.until = unit.home === side ? 0 : game.time + HACK_TIME
   unit.reload = 0
-  if (side) game.enemyHack = game.time + 25
-  else game.nextHack = game.time + COOLDOWN
-  if (unit === game.focus) setOrder(game, 'advance')
+  const player = game.players[side]
+  player.nextHack = game.time + (side && !game.multiplayer ? 25 : COOLDOWN)
+  if (unit === player.focus) setOrder(player, 'advance')
 }
 
 function updateCommanders(game, live, dt, emit) {
-  if (!game.hackers[1].task && game.time >= game.enemyHack) {
+  if (!game.multiplayer && !game.hackers[1].task && game.time >= game.enemyHack) {
     const target = live.filter((u) => !u.team && !u.until).sort((a, b) => b.x - a.x)[0]
     if (target) hack(game, target, 1)
   }
   for (const hacker of game.hackers) {
     if (!hacker.task) continue
+    const player = game.players[hacker.team]
     const { target } = hacker.task
     const result = advanceTask(hacker, dt)
     if (!result) continue
     if (result === 'lost') {
-      if (!hacker.team) emit('lost', target)
+      if (game.multiplayer) emit('lost', target, hacker.team)
+      else if (!hacker.team) emit('lost', target)
     } else if (result === 'hack') {
-      if (!hacker.team) game.inventory.hack--
+      if (!hacker.team || game.multiplayer) player.inventory.hack--
       takeControl(game, target, hacker.team)
       emit(hacker.team ? 'intrusion' : 'hack', target)
     } else if (isBoost(result)) {
-      game.inventory[result]--
-      game.boostBeacon = { ...target, mode: result, team: hacker.team, until: game.time + BEACON_DURATION }
-      emit(result, target)
+      player.inventory[result]--
+      player.boostBeacon = { ...target, mode: result, team: hacker.team, until: game.time + BEACON_DURATION }
+      emit(result, target, hacker.team)
     } else {
-      setOrder(game, result, target)
-      emit(result, target)
+      setOrder(player, result, target)
+      emit(result, target, hacker.team)
     }
   }
 }
@@ -166,16 +181,16 @@ function targetFor(nav, u, live, focus, pursuing = false) {
 
 function move(u, game, enemy, dt, live) {
   const { fitToField, waypoint, canSee } = game.map.robots
-  const mode = u.team ? 'advance' : game.mode
+  const { mode, rally: site, focus } = game.players[u.team]
   if (mode === 'hold' || !u.speed) return
   const rally = mode === 'rally' && !u.until
   let goal = rally
     ? fitToField({
-        x: game.rally.x + (u.start.x + formationCenter * game.map.field.width / maps[0].field.width) * 0.76,
-        z: game.rally.z + u.start.z * 0.6,
+        x: site.x + (u.start.x + (u.team ? -1 : 1) * formationCenter * game.map.field.width / maps[0].field.width) * 0.76,
+        z: site.z + u.start.z * 0.6,
       })
     : mode === 'focus'
-      ? game.focus
+      ? focus
       : enemy
   let stop = rally ? 0.1 : u.reach - 0.55
   if (mode === 'advance') {
@@ -224,10 +239,9 @@ function separate(live, fitToField) {
   }
 }
 
-export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
+export function tick(game, dt, emit = () => {}, forward = game.players[0].forward, turn = game.players[0].turn) {
   if (game.winner !== null) return
   game.time += dt
-  if (game.boostBeacon?.until <= game.time) game.boostBeacon = null
   const live = game.units.filter((u) => u.hp > 0)
   for (const u of live) {
     if (u.until && game.time >= u.until) {
@@ -237,8 +251,12 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
       emit('restore', u)
     }
   }
-  if (game.focus && (game.focus.hp <= 0 || !game.focus.team)) setOrder(game, 'advance')
+  for (const [side, player] of game.players.entries()) {
+    if (player.boostBeacon?.until <= game.time) player.boostBeacon = null
+    if (player.focus && (player.focus.hp <= 0 || player.focus.team === side)) setOrder(player, 'advance')
+  }
   steer(game.hackers[0], forward, turn, dt)
+  if (game.multiplayer) steer(game.hackers[1], game.players[1].forward, game.players[1].turn, dt)
   updateCommanders(game, live, dt, emit)
   updateLoot(game, emit)
   const destinations = new Map()
@@ -256,7 +274,7 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   for (const u of live) {
     // Track one target during windup instead of switching between nearby units.
     const locked = u.attack?.target
-    const focus = !u.team && game.focus
+    const focus = game.players[u.team].focus
     const aim = targetFor(game.map.robots, u, live, focus || (!u.attack?.struck && locked))
     if (!aim) {
       updateAttack(u, null, dt)
@@ -271,7 +289,7 @@ export function tick(game, dt, emit = () => {}, forward = 0, turn = 0) {
   }
   // Resolve volleys together so iteration order confers no first-shot advantage.
   for (const [u, v] of hits) {
-    const guarded = !v.team && game.mode === 'hold'
+    const guarded = game.players[v.team].mode === 'hold'
     const damage = u.damage * (boostFor(game, u) === 'power' ? boosts.power.multiplier : 1)
     const shield = boostFor(game, v) === 'shield' ? boosts.shield.multiplier : 1
     v.hp -= damage * shield * (guarded ? 0.74 : 1)

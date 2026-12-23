@@ -55,13 +55,13 @@ function taggedDevice(asset, team, teams) {
 export function commanderView(asset, team, teams, heights) {
   const actor = createHacker(asset, { team, teams })
   const implant = taggedDevice(asset, team, teams)
-  const beacon = team ? null : taggedDevice(asset, team, teams)
-  const dish = team ? null : createProp(asset, 'dish', team, teams)
-  const satellite = team ? null : createProp(asset, 'dish', team, teams)
+  const beacon = taggedDevice(asset, team, teams)
+  const dish = createProp(asset, 'dish', team, teams)
+  const satellite = createProp(asset, 'dish', team, teams)
   let lastBoost
   const group = new T.Group()
   group.add(actor.mesh, implant.mesh)
-  if (!team) group.add(beacon.mesh, dish.mesh, satellite.mesh)
+  group.add(beacon.mesh, dish.mesh, satellite.mesh)
   const route = routeLine(teams[team])
   group.add(route.line)
   const arm = actor.mesh.getObjectByName('upper_arm_r')
@@ -76,6 +76,7 @@ export function commanderView(asset, team, teams, heights) {
 
   function update(game, dt) {
     const h = game.hackers[team]
+    const { focus, rally, boostBeacon: boost } = game.players[team]
     const task = h.task
     const phase = task?.phase ?? (h.moving ? 'run' : 'idle')
     const throwing = phase === 'throw' || phase === 'flight'
@@ -98,18 +99,15 @@ export function commanderView(asset, team, teams, heights) {
       elbow.rotation.x = 1.55 + follow * (0.75 * Math.sin(Math.PI * pull) - pull)
       if (phase === 'flight' && changed) hand.getWorldPosition(origin)
     }
-    route.update(h, task?.phase === 'run' ? task.target : null)
+    route.update(h, task?.phase === 'run' && (team === game.local || !game.multiplayer) ? task.target : null)
     const stolen = game.units.find((u) => u.hp > 0 && u.team === team && u.until)
     implant.mesh.visible = !!stolen
     if (stolen) {
       implant.mesh.position.set(stolen.x, heights[stolen.type] * 0.65, stolen.z + 0.85)
       implant.update(dt)
     }
-    const carrying = !stolen && (team === 1 || !game.focus)
+    const carrying = !stolen && !focus
     actor.showProp('device', phase === 'throw' || phase === 'plant' || (carrying && phase !== 'flight'))
-    if (team) return
-
-    const boost = game.boostBeacon
     satellite.mesh.visible = !!boost
     if (boost) {
       if (boost !== lastBoost) {
@@ -121,22 +119,22 @@ export function commanderView(asset, team, teams, heights) {
       satellite.update(dt)
     }
     lastBoost = boost
-    actor.showProp('dish', !game.rally || phase === 'deploy')
-    dish.mesh.visible = !!game.rally
-    if (game.rally && lastRally !== game.rally) {
-      dish.mesh.position.set(game.rally.x, 0, game.rally.z)
+    actor.showProp('dish', !rally || phase === 'deploy')
+    dish.mesh.visible = !!rally
+    if (rally && lastRally !== rally) {
+      dish.mesh.position.set(rally.x, 0, rally.z)
       dish.mesh.rotation.y = h.angle
       dish.play('dish_unfold')
       dishTime = dishDuration
     }
-    lastRally = game.rally
-    if (game.rally) {
+    lastRally = rally
+    if (rally) {
       if (dishTime > 0 && (dishTime -= dt) <= 0) dish.play('dish_sweep')
       dish.update(dt)
     }
 
     const flying = phase === 'flight'
-    const target = flying ? task.target : game.focus
+    const target = flying ? task.target : focus
     beacon.mesh.visible = !!target && target.hp > 0
     if (beacon.mesh.visible) {
       const pos = beacon.mesh.position

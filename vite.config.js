@@ -1,7 +1,14 @@
 import { defineConfig } from 'vite'
+import { attachRooms } from './server/rooms.js'
 
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'laserbattle-rooms',
+    configureServer(server) {
+      if (server.httpServer) attachRooms(server.httpServer)
+    },
+  }],
   build: {
     rollupOptions: {
       output: {

@@ -3,7 +3,9 @@ import './setup.css'
 import { maps } from './field.js'
 import { lootNames } from './loot.js'
 import { boosts, isBoost } from './boosts.js'
-import { battle, cancelOrder, command, hack, tick } from './battle.js'
+import { battle, cancelOrder, command, tick } from './battle.js'
+import { orderMessage, replica } from './multiplayer.js'
+import { createLobby } from './lobby.js'
 import { clickOrder, durations } from './commander.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
@@ -19,8 +21,10 @@ const field = $('#field'),
   start = $('#start')
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
 const held = new Set()
-window.addEventListener('keyup', (e) => held.delete(e.code))
-window.addEventListener('blur', () => held.clear())
+window.addEventListener('keyup', (e) => {
+  if (held.delete(e.code)) steerOnline()
+})
+window.addEventListener('blur', clearMovement)
 
 const orders = [...document.querySelectorAll('[data-mode]')]
 const hints = {
@@ -58,6 +62,7 @@ try {
 
 let mapIndex = 0
 function cycleMap() {
+  if (online) return
   mapIndex = (mapIndex + 1) % maps.length
   for (const button of document.querySelectorAll('[data-map]')) button.textContent = maps[mapIndex].name + ' (M)'
   if ($('#setup').hidden) reset()
@@ -112,7 +117,67 @@ for (const [id, faction] of Object.entries(factions)) {
   $('#choices').append(button)
 }
 selectFaction(player)
+let online, ready, forfeit
+const lobby = createLobby(
+  ({ teams, map, local }) => {
+    const match = battle(...teams, maps[map], { multiplayer: true, local })
+    online = replica(match, (...args) => {
+      // Avoid replaying a backlog of shots and sounds after a hidden tab resumes.
+      if (!document.hidden && !modal.open) event(...args)
+    })
+    ready = forfeit = false
+    deploy(match)
+    notify(maps[map].name + ' · You command the ' + (local ? 'right' : 'left') + ' team')
+  },
+  message => {
+    if (message.start) {
+      modal.close()
+      begin()
+    } else if (message.opponentReady) notify('Opponent ready')
+    else if (message.rejected) notify('Order unavailable')
+    else if (message.forfeit) forfeit = true
+    else if (message.t !== undefined) {
+      online.receive(message)
+      if (game.winner !== null) {
+        status()
+        if (!document.hidden) {
+          view.draw(game, 0, clock, null, true)
+          tone(300, game.winner === game.local ? 1200 : 90, 0.75)
+        }
+        menu('end')
+      }
+    }
+  },
+  reason => {
+    showSetup()
+    $('#load-error').textContent = reason
+  },
+)
+$('#multiplayer').onclick = () => {
+  $('#load-error').textContent = ''
+  lobby.open(player, mapIndex)
+}
+function steerOnline() {
+  if (!online || !running || game.winner !== null) return
+  lobby.send({
+    mode: 'steer',
+    forward: Number(held.has('KeyW')) - Number(held.has('KeyS')),
+    turn: Number(held.has('KeyA')) - Number(held.has('KeyD')),
+  })
+}
+function clearMovement() {
+  if (!held.size) return
+  held.clear()
+  steerOnline()
+}
+function issue(mode, target) {
+  // Preview opening orders immediately. Once started only the server changes the match.
+  if ((!online || !running) && !command(game, mode, target)) return false
+  return !online || lobby.send(orderMessage(game, mode, target))
+}
 function showSetup() {
+  lobby.leave()
+  online = null
   modal.close()
   running = false
   document.body.classList.add('selecting')
@@ -167,7 +232,7 @@ function status() {
     const max = roster.reduce((n, u) => n + u.max, 0)
     panel.querySelector('i').style.setProperty('--hp', (100 * hp) / max + '%')
   }
-  const task = game.hackers[0].task
+  const task = game.hackers[game.local].task
   for (const btn of orders) {
     const mode = btn.dataset.mode
     if (Object.hasOwn(lootNames, mode)) {
@@ -200,7 +265,7 @@ function choose(mode) {
   hint = null
   tone(410, 670)
   if (mode === 'advance' || mode === 'hold') {
-    command(game, mode)
+    issue(mode)
     pending = null
     notify(hints[mode])
   } else pending = pending === mode ? null : mode
@@ -216,24 +281,24 @@ orders.forEach((btn) => {
 field.onpointermove = (e) => {
   if (!view || !game) return
   const unit = view.pick(game, e.clientX, e.clientY, !!pending)
-  hover = unit?.team ? unit : null
+  hover = unit && unit.team !== game.local ? unit : null
 }
 field.onpointerleave = () => (hover = null)
 field.onclick = (e) => {
   if (!view || modal.open) return
   const unit = view.pick(game, e.clientX, e.clientY, !!pending)
   const crate = !pending && view.pickCrate(game, e.clientX, e.clientY)
-  const mode = crate ? 'move' : clickOrder(pending, unit)
+  const mode = crate ? 'move' : clickOrder(pending, unit, game.local)
   if (mode === 'hack') {
-    if (!hack(game, unit)) return
+    if (!issue('hack', unit)) return
     tone(390, 560)
   } else if (mode === 'rally' || mode === 'move' || isBoost(mode)) {
     const p = crate || view.point(e.clientX, e.clientY)
     if (!p) return
-    command(game, mode, p)
+    issue(mode, p)
     tone(500, mode === 'move' ? 600 : 780)
   } else if (mode === 'focus') {
-    command(game, 'focus', unit)
+    issue('focus', unit)
     tone(520, 620)
   } else return
   hover = pending = null
@@ -241,8 +306,9 @@ field.onclick = (e) => {
 }
 function cancel() {
   if (pending) pending = null
-  else if (game.hackers[0].task) {
-    cancelOrder(game)
+  else if (game.hackers[game.local].task) {
+    if (online) lobby.send({ mode: 'cancel' })
+    if (!online || !running) cancelOrder(game)
     notify('Hacker order canceled')
   } else return false
   return true
@@ -251,12 +317,21 @@ field.oncontextmenu = (e) => {
   e.preventDefault()
   cancel()
 }
-function begin() {
-  if (!view || running) return
+function unlockAudio() {
   if (window.AudioContext) {
     audio ??= new AudioContext()
     audio.resume()
   }
+}
+function requestStart() {
+  if (!view || running || (online && ready)) return
+  unlockAudio()
+  if (!online) return begin()
+  ready = lobby.send({ type: 'ready' })
+  start.disabled = ready
+  start.querySelector('span').textContent = 'Waiting…'
+}
+function begin() {
   tone(310, 940, 0.42)
   running = true
   $('#change').hidden = true
@@ -264,7 +339,7 @@ function begin() {
   $('#battle-map').hidden = true
   previous = performance.now()
 }
-start.onclick = begin
+start.onclick = requestStart
 function toggleCamera() {
   if (!view || !game) return
   const following = view.toggleCamera(game)
@@ -279,19 +354,20 @@ $('#audio').onclick = () => {
   tone(420, 820)
 }
 function menu(kind) {
-  held.clear()
+  clearMovement()
   const end = kind === 'end'
+  const result = game.winner === 2 ? 'Draw' : game.winner === game.local ? 'Victory' : 'Defeat'
   $('#battle-menu h2').textContent = end
-    ? ['Victory', 'Defeat', 'Draw'][game.winner]
+    ? result
     : kind === 'help'
       ? 'How to play'
       : running
-        ? 'Battle paused'
+        ? online ? 'Battle in progress' : 'Battle paused'
         : 'Battle ready'
   $('#guide').hidden = kind !== 'help'
   $('#summary').textContent = end
-    ? (game.time >= 120 ? 'Time limit reached' : 'Army eliminated') + ' · ' + $('time').textContent
-    : ''
+    ? (online && forfeit ? 'Opponent left' : game.time >= 120 ? 'Time limit reached' : 'Army eliminated') + ' · ' + $('time').textContent
+    : online && running ? 'The match continues while this menu is open. Leaving forfeits the match.' : ''
   $('#resume').textContent = end
     ? 'Play again'
     : kind === 'help'
@@ -299,25 +375,33 @@ function menu(kind) {
       : running
         ? 'Resume'
         : 'Back'
-  $('#restart').hidden = end || !running
+  $('#resume').hidden = !!online && end
+  $('#restart').hidden = !!online || end || !running
+  $('#reselect').textContent = online && !end ? 'Leave room' : 'Change teams'
   $('#reselect').hidden = kind === 'help'
-  modal.showModal()
+  if (!modal.open) modal.showModal()
 }
 $('#pause').onclick = () => menu('pause')
 $('#help').onclick = () => menu('help')
 function reset() {
+  deploy(battle(player, opponent.value, maps[mapIndex]))
+}
+function deploy(match) {
   held.clear()
-  game = battle(player, opponent.value, maps[mapIndex])
-  $('#battle-map').hidden = false
+  game = match
+  $('#load-error').textContent = ''
+  $('#battle-map').hidden = !!online
+  $('#pause').title = online ? 'Match menu (Esc)' : 'Pause (Esc)'
+  $('#pause').setAttribute('aria-label', online ? 'Match menu' : 'Pause menu')
   panels.forEach((panel, i) => {
     const side = game.sides[i]
     panel.style.setProperty('--team', side.color)
     panel.querySelector('span').textContent = side.name
     panel.querySelector('path').setAttribute('d', side.crest)
   })
-  document.body.style.setProperty('--player', game.sides[0].color)
-  $('#playerName').textContent = game.sides[0].name
-  $('#enemyName').textContent = game.sides[1].name
+  document.body.style.setProperty('--player', game.sides[game.local].color)
+  $('#playerName').textContent = game.sides[game.local].name
+  $('#enemyName').textContent = game.sides[1 - game.local].name
   field.setAttribute(
     'aria-label',
     game.sides[0].name + ' against ' + game.sides[1].name,
@@ -329,6 +413,8 @@ function reset() {
   accumulator = 0
   running = false
   start.hidden = false
+  start.disabled = false
+  start.querySelector('span').textContent = online ? 'Ready' : 'Start battle'
   messageUntil = 0
   view.deploy(game, outfit)
   modal.close()
@@ -340,7 +426,8 @@ modal.oncancel = (e) => {
 }
 modal.onclose = () => (previous = performance.now())
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && running && !modal.open) menu('pause')
+  if (document.hidden) clearMovement()
+  if (document.hidden && running && !online && !modal.open) menu('pause')
 })
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return
@@ -352,6 +439,7 @@ window.addEventListener('keydown', (e) => {
   if (running && movementCodes.has(e.code)) {
     e.preventDefault()
     held.add(e.code)
+    steerOnline()
     return
   }
   if (e.key.toLowerCase() === 'v') toggleCamera()
@@ -360,7 +448,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.code === 'Space') {
     e.preventDefault()
     if (e.key === 'Escape' && cancel()) return
-    if (e.code === 'Space' && !running) begin()
+    if (e.code === 'Space' && !running) requestStart()
     else menu('pause')
   }
 })
@@ -384,10 +472,10 @@ function event(type, u, v) {
     tone(250, 1500, 0.38)
     notify(u.until ? 'Link established · ' + u.type + ' under your control' : 'Ally reclaimed')
   }
-  if (type === 'beam') tone(u.team ? 680 : 950, 75, 0.13, 0.021)
+  if (type === 'beam') tone(u.team !== game.local ? 680 : 950, 75, 0.13, 0.021)
   if (type === 'destroy') tone(158, 24, 0.42, 0.08)
   if (type === 'intrusion') {
-    notify('Intrusion · ' + game.sides[1].name + ' hacked your ' + u.type)
+    notify('Intrusion · ' + game.sides[1 - game.local].name + ' hacked your ' + u.type)
     tone(970, 230, 0.45)
   }
 }
@@ -400,7 +488,8 @@ function frame(now) {
   if (!$('#setup').hidden && !document.hidden) rosterView.draw(view, dt)
   if ($('#setup').hidden && !modal.open && !document.hidden) {
     clock += dt
-    if (running) {
+    if (online) online.animate(dt)
+    else if (running) {
       accumulator += dt
       const forward = Number(held.has('KeyW')) - Number(held.has('KeyS'))
       const turn = Number(held.has('KeyA')) - Number(held.has('KeyD'))
@@ -412,7 +501,7 @@ function frame(now) {
     status()
     view.draw(game, dt, clock, hover, running)
     if (game.winner !== null) {
-      tone(300, game.winner === 0 ? 1200 : 90, 0.75)
+      tone(300, game.winner === game.local ? 1200 : 90, 0.75)
       menu('end')
     }
   }
@@ -424,6 +513,7 @@ createView(field)
     refreshAvatar()
     $('#avatar').disabled = false
     $('#deploy').disabled = false
+    $('#multiplayer').disabled = false
     $('#deploy').textContent = 'Deploy team'
     start.disabled = false
     start.querySelector('span').textContent = 'Start battle'

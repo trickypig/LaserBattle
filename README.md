@@ -5,8 +5,8 @@ own colours and its own silhouettes, but all teams belong to one shared world.
 
 ## Play the prototype
 
-Choose Night Relay, Feral Circuit or Redline Legion, then select either of the
-other teams as your AI opponent. Each side fields two of each of its four
+Choose Night Relay, Feral Circuit or Redline Legion, then select an AI opponent
+or [play head-to-head](#head-to-head). Each side fields two of each of its four
 robots. Each model has its own armor, damage, range, speed and attack timing.
 Teams start with 1,144 armor each, distributed differently across their rosters.
 
@@ -27,7 +27,7 @@ Use Node.js 22.12+ and a WebGL 2 browser. Run `npm ci` and `npm run dev`, then o
 the local address printed by Vite. The game includes the fonts and animated models.
 Blender is only needed to regenerate the assets.
 
-Click **Deploy team** to see the matchup. You command the army on the left.
+For solo play, click **Deploy team** to see the matchup. You command the army on the left.
 Pick an opening order and click **Start battle** or press Space. Your robots
 move and fire automatically. Use **Change teams** before battle, in the pause
 menu or after a match to return to the selection screen.
@@ -82,6 +82,96 @@ Run `npm test` to check the simulation and `npm run build` to create the static
 site in `dist/`. Serve that folder over HTTP. Team rosters and colours are in
 `src/factions.js`, game rules in `src/battle.js`, cover and navigation in `src/field.js`,
 controls in `src/main.js`, and rendering in `src/renderer.js` and `src/arena.js`.
+
+## Head-to-head
+
+For a local test, run `npm run dev` and open the same address in two tabs.
+For two devices on one network, run these commands on the host computer.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open `http://localhost:3000/` on the host and `http://<host-LAN-IP>:3000/`
+on the other device. The Node server serves the build and accepts WebSockets
+on the same port. Set `HOST` or `PORT` to override the defaults of `0.0.0.0` and `3000`.
+
+1. The host chooses a team and map, selects **Head-to-head**, then **Create room**.
+2. The guest chooses a different team, selects **Head-to-head**, enters the
+   six-character code and clicks **Join**. The host starts on the left, the
+   guest on the right. Each sees **YOU** above their own Hacker.
+3. Choose opening orders and press **Ready** on both clients. The match runs
+   continuously, including while a menu is open or a tab is in the background.
+   Leaving during play forfeits the match. Create a new room for a rematch.
+
+The server in `server/rooms.js` owns the clock, simulation, loot and result.
+It assigns each connection one side and validates commands in `server/sync.js`.
+Clients send orders, target IDs or ground coordinates, and steering changes.
+The server ticks at 60 Hz and sends changes at 12 Hz plus the final result.
+`src/multiplayer.js` interpolates position and heading between updates. Clients
+load the map and models locally and handle outfits, animation, effects, camera,
+sound and HUD. Solo matches run locally without a connection to the room server.
+
+By default the client connects to `match` relative to the page. Set
+`VITE_MATCH_URL` at build time to use a separate WebSocket server. A static
+upload alone only serves solo play. Rooms live in memory, expire after five
+minutes if unstarted and end on disconnect. There is no reconnect or persistent
+account system.
+
+### Production on Railway and IONOS
+
+IONOS serves the browser game at `https://laser.trickypig.com/`. Reserve
+`https://laser.trickypig.com/api` for future PHP/MySQL accounts, rankings
+and match history. Use same-origin `/api` paths in the browser. When adding
+PHP, preserve the `api/` directory across static site deployments or map it
+outside the directory replaced by the upload. Railway runs the Node match
+server. Private rooms work without a database or PHP endpoint.
+
+1. Once the multiplayer files, `Dockerfile`, `.dockerignore` and `railway.json`
+   are on GitHub, create a Railway project from `trickypig/LaserBattle` on
+   branch `main`. Leave the root directory at the repository root. Both
+   `src/` and `server/` are needed. Choose one region near the players.
+2. Leave build and start command overrides empty. Railway reads
+   [the project configuration](railway.json). The Docker build installs
+   runtime dependencies and runs the multiplayer tests. The container starts
+   `node server/start.js --match-only` and listens on Railway's injected
+   `PORT`. No service variables are required for the default site origin.
+3. In the service settings under **Networking → Public Networking**, select
+   **Generate Domain**. Check that `https://<railway-host>/health` returns
+   `ok`. A 404 at the domain root is expected. The WebSocket path is `/match`.
+4. On the machine that builds the IONOS website, create `.env.production.local`
+   in the project root with this line, replacing the example hostname.
+
+   ```dotenv
+   VITE_MATCH_URL=wss://your-service.up.railway.app/match
+   ```
+
+   This is public browser configuration. Keep credentials out of Vite variables.
+   The file is ignored by Git. Run the usual production build and publish
+   `dist/` to IONOS. A hostname change requires a new website build.
+5. Open the IONOS page on two clients, choose different teams, create and
+   join a room, then ready both players. Test the guest controls and result.
+
+The server accepts WebSocket upgrades from `https://laser.trickypig.com`
+by default. To change this list, set `MATCH_ORIGINS` on
+Railway to the complete comma-separated list of exact origins, including
+the scheme, without paths or trailing slashes. This checks browser origins
+only. Players are still anonymous. For local games, `npm run dev` keeps
+the local match server. To run a LAN build, omit the production URL when
+building so the game connects to the same host.
+
+Keep **one always-on replica**. Room codes and matches are in process memory.
+During replacement, the old instance stops taking new connections, closes
+waiting rooms and has up to 135 seconds to finish active battles. A crash or
+lost connection can still end a battle. Watch paths in `railway.json` avoid
+restarting matches for art or UI changes. Add any new shared simulation
+modules to those paths. Publish compatible client and server versions together.
+
+See Railway's [deployment settings](https://docs.railway.com/config-as-code/reference),
+[domain setup](https://docs.railway.com/networking/public-networking) and
+[cost controls](https://docs.railway.com/pricing/cost-control).
 
 ## Robot model and concept-art pipeline
 

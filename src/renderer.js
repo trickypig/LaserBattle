@@ -8,6 +8,7 @@ import { types } from './factions.js'
 import { attackPose } from './attack.js'
 import { createHacker, loadHackerAsset } from './player.js'
 import { commanderView } from './commander-view.js'
+import { DEFAULT_SKIN } from './skins.js'
 
 export const paint = (c) => new T.Color(c).convertLinearToSRGB()
 export const sizes = {
@@ -367,12 +368,10 @@ export async function createView(canvas) {
     stage.add(ring)
     const label = document.createElement('div')
     label.className = 'commander'
-    label.textContent = team ? 'AI' : 'YOU'
     markers.append(label)
     return { visual, ring, label }
   })
   const destination = pad()
-  destination.material.uniforms.color.value = teams[0]
   destination.material.uniforms.selected.value = 1
   stage.add(destination)
   const models = []
@@ -389,17 +388,18 @@ export async function createView(canvas) {
   rally.scale.setScalar(8)
   rally.material.uniforms.selected.value = 1
   stage.add(rally)
-  const beaconField = new T.Group()
-  const band = (inner, outer) => {
-    const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false })
-    const ring = new T.Mesh(new T.RingGeometry(inner, outer, 96), material)
-    ring.rotation.x = -Math.PI / 2
-    beaconField.add(ring)
-    return ring
-  }
-  const perimeter = band(BEACON_RADIUS - 0.09, BEACON_RADIUS)
-  const wave = band(BEACON_RADIUS - 0.3, BEACON_RADIUS)
-  stage.add(beaconField)
+  const beaconFields = teams.map(() => {
+    const field = new T.Group()
+    const band = inner => {
+      const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false })
+      const ring = new T.Mesh(new T.RingGeometry(inner, BEACON_RADIUS, 96), material)
+      ring.rotation.x = -Math.PI / 2
+      field.add(ring)
+      return ring
+    }
+    stage.add(field)
+    return { field, perimeter: band(BEACON_RADIUS - 0.09), wave: band(BEACON_RADIUS - 0.3) }
+  })
   const crateViews = []
   const weapons = weaponEffects(robots)
   const effects = []
@@ -416,7 +416,11 @@ export async function createView(canvas) {
       streetscape.scale.set(field.width / maps[0].field.width, 1, field.depth / maps[0].field.depth)
       resize()
     }
-    commanders[0].visual.setSkin(outfit)
+    commanders.forEach(({ visual, label }, team) => {
+      visual.setSkin(team === game.local ? outfit : DEFAULT_SKIN.outfit)
+      label.textContent = team === game.local ? 'YOU' : game.multiplayer ? 'RIVAL' : 'AI'
+    })
+    destination.material.uniforms.color.value = rally.material.uniforms.color.value = teams[game.local]
     heading = undefined
     lastPreview = ''
     weapons.clear()
@@ -427,7 +431,6 @@ export async function createView(canvas) {
       matchup = colors.join()
       setColors(colors)
       teams.forEach((color, i) => color.copy(paint(colors[i])))
-      rally.material.uniforms.color.value = teams[0]
     }
     game.crates.forEach((crate, i) => {
       if (crateViews[i]) {
@@ -501,7 +504,7 @@ export async function createView(canvas) {
     let best = 1,
       unit = null
     game.units.forEach((u) => {
-      if (u.hp <= 0 || (enemiesOnly && !u.team)) return
+      if (u.hp <= 0 || (enemiesOnly && u.team === game.local)) return
       if (hiddenByCover(u.x, heights[u.type] * 0.6, u.z)) return
       const bottom = project(u.x, 0, u.z),
         top = project(u.x, heights[u.type], u.z)
@@ -534,7 +537,7 @@ export async function createView(canvas) {
     return unit
   }
   function draw(game, dt, t, hover, running) {
-    const task = game.hackers[0].task
+    const task = game.hackers[game.local].task
     // The deployment screen only changes when the commander interacts.
     const preview = [
       game.mode,
@@ -549,13 +552,13 @@ export async function createView(canvas) {
     ].join(',')
     if (!running && !effects.length && lastPreview === preview) return
     lastPreview = running || effects.length ? '' : preview
-    if (camera === shoulder) follow(game.hackers[0], dt)
+    if (camera === shoulder) follow(game.hackers[game.local], dt)
     commanders.forEach(({ visual, ring, label }, team) => {
       const h = game.hackers[team]
       visual.update(game, running ? dt : 0)
       ring.position.set(h.x, 0.04, h.z)
       const p = project(h.x, 1.5, h.z)
-      label.hidden = !p.visible || (camera === shoulder && team === 0) || hiddenByCover(h.x, 1.5, h.z)
+      label.hidden = !p.visible || (camera === shoulder && team === game.local) || hiddenByCover(h.x, 1.5, h.z)
       label.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       label.style.color = game.sides[team].color
@@ -596,7 +599,7 @@ export async function createView(canvas) {
       let label = u === game.focus ? 'FOCUS' : ''
       if (u === game.focus || u === hover) {
         const nearby = game.units.filter(
-          (ally) => !ally.team && ally.hp > 0 && distance(ally, u) <= ally.reach,
+          (ally) => ally.team === game.local && ally.hp > 0 && distance(ally, u) <= ally.reach,
         )
         if (nearby.length && !nearby.some((ally) => game.map.robots.canSee(ally, u))) label = 'IN COVER'
       }
@@ -604,17 +607,18 @@ export async function createView(canvas) {
       if (boost) label = [label, boosts[boost].label.toUpperCase()].filter(Boolean).join(' ? ')
       bar.lastChild.textContent = u.until ? 'HACK ' + Math.ceil(u.until - game.time) + 's ' + label : label
     })
-    const boost = game.boostBeacon
-    beaconField.visible = !!boost
-    if (boost) {
-      beaconField.position.set(boost.x, 0.075, boost.z)
+    beaconFields.forEach(({ field, perimeter, wave }, side) => {
+      const boost = game.players[side].boostBeacon
+      field.visible = !!boost
+      if (!boost) return
+      field.position.set(boost.x, 0.075, boost.z)
       const phase = ((BEACON_DURATION - (boost.until - game.time)) / 1.4) % 1
       perimeter.material.color.set(boosts[boost.mode].color)
       perimeter.material.opacity = 0.65
       wave.material.color.copy(perimeter.material.color)
       wave.material.opacity = 0.9 - phase * 0.55
       wave.scale.setScalar(Math.max(0.01, phase))
-    }
+    })
     rally.visible = !!game.rally
     if (game.rally) rally.position.set(game.rally.x, 0.033, game.rally.z)
     weapons.update(dt)
@@ -687,7 +691,7 @@ export async function createView(canvas) {
       camera = camera === overview ? shoulder : overview
       streetView.value = camera === shoulder
       heading = undefined
-      if (camera === shoulder) follow(game.hackers[0], 0)
+      if (camera === shoulder) follow(game.hackers[game.local], 0)
       else horizon.value = overviewHorizon
       lastPreview = ''
       return camera === shoulder
