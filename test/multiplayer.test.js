@@ -61,6 +61,24 @@ test('the right seat has independent orders, steering, loot, boosts and hack coo
   assert.equal(p.boostBeacon, null)
 })
 
+test('a jump is seat-specific and sent once for both clients to animate', () => {
+  const g = match()
+  const stream = createStream(g)
+  const input = { mode: 'jump', side: 0 }
+  assert.equal(applyInput(g, 1, input, false), false)
+  assert.ok(applyInput(g, 1, input, true))
+  assert.equal(applyInput(g, 1, input, true), false)
+  const frame = JSON.parse(stream.packet())
+  assert.deepEqual(frame.jumps, [[1, 0]])
+  assert.equal(JSON.parse(stream.packet()).jumps, undefined)
+  for (const local of [0, 1]) {
+    const client = match(local)
+    replica(client, () => {}).receive(frame)
+    assert.equal(client.hackers[0].jumpStart, null)
+    assert.equal(client.hackers[1].jumpStart, 0)
+  }
+})
+
 test('the server accepts only valid commands for the assigned side', () => {
   const g = match()
   for (const input of [

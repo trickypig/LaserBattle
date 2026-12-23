@@ -575,8 +575,9 @@ export async function createView(canvas) {
       const h = game.hackers[team]
       visual.update(game, running ? dt : 0)
       ring.position.set(h.x, 0.04, h.z)
-      const p = project(h.x, 1.5, h.z)
-      label.hidden = !p.visible || (camera === shoulder && team === game.local) || hiddenByCover(h.x, 1.5, h.z)
+      const height = visual.labelHeight()
+      const p = project(h.x, height, h.z)
+      label.hidden = !p.visible || (camera === shoulder && team === game.local) || hiddenByCover(h.x, height, h.z)
       label.style.transform =
         'translate(' + Math.round(p.x) + 'px,' + Math.round(p.y) + 'px) translate(-50%,-100%)'
       label.style.color = game.sides[team].color

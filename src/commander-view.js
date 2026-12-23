@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { createHacker, createProp } from './player.js'
-import { durations } from './commander.js'
+import { durations, jumping } from './commander.js'
 import { distance } from './field.js'
 import { boostFor, modelScale } from './boosts.js'
 
@@ -72,6 +72,7 @@ export function commanderView(asset, team, teams, heights) {
   const dishDuration = asset.animations.find((c) => c.name === 'dish_unfold').duration
   let lastTask,
     lastPhase,
+    lastJump,
     lastRally,
     dishTime = 0
 
@@ -79,18 +80,21 @@ export function commanderView(asset, team, teams, heights) {
     const h = game.hackers[team]
     const { focus, rally, boostBeacon: boost } = game.players[team]
     const task = h.task
-    const phase = task?.phase ?? (h.moving ? 'run' : 'idle')
+    const phase = jumping(h, game.time) ? 'jump' : task?.phase ?? (h.moving ? 'run' : 'idle')
     const throwing = phase === 'throw' || phase === 'flight'
     actor.mesh.position.set(h.x, 0, h.z)
     actor.mesh.rotation.y = h.angle
-    const changed = task !== lastTask || phase !== lastPhase
+    const changed = phase !== lastPhase || (phase === 'jump' ? lastJump !== h.jumpStart : task !== lastTask)
     if (changed) {
       const clip = throwing ? 'idle' : phase
       actor.layer(throwing ? 'aim' : null)
       actor.play(clip)
+      lastJump = h.jumpStart
       lastPhase = phase
       lastTask = task
     }
+    // Follow match time even if a network update arrives partway through the jump.
+    if (phase === 'jump') actor.action('jump').time = Math.max(0, game.time - h.jumpStart - dt)
     actor.update(dt)
     // Draw the throwing arm back over the aim pose, then extend it on release.
     if (throwing) {
@@ -149,5 +153,9 @@ export function commanderView(asset, team, teams, heights) {
       beacon.update(dt)
     }
   }
-  return { group, update, setSkin: actor.setSkin }
+  const head = new T.Vector3()
+  function labelHeight() {
+    return lastPhase === 'jump' ? actor.sockets.head.getWorldPosition(head).y + 0.56 : 1.5
+  }
+  return { group, update, labelHeight, setSkin: actor.setSkin }
 }

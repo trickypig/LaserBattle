@@ -4,7 +4,8 @@ import { maps, distance } from './field.js'
 // Kept outside the robot lists: a commander navigates cover but cannot be
 // selected as a target, push a unit, absorb damage or count toward victory.
 export function commander(team, navigation = maps[0].hackers) {
-  return { team, navigation, x: team ? 19 : -19, z: 0, angle: team ? Math.PI / 2 : -Math.PI / 2, task: null }
+  return { team, navigation, x: team ? 19 : -19, z: 0, angle: team ? Math.PI / 2 : -Math.PI / 2,
+    task: null, jumpStart: null }
 }
 
 export const RUN_SPEED = 6.5
@@ -28,7 +29,11 @@ export function steer(hacker, forward, turn, dt, strafe = 0) {
   hacker.z = next.z
 }
 
-export const durations = { deploy: 40 / 24, plant: 26 / 24, throw: 0.4, flight: 0.45 }
+export const durations = { deploy: 40 / 24, plant: 26 / 24, throw: 0.4, flight: 0.45, jump: 22 / 24 }
+export const jumping = (h, time) => h.jumpStart != null && time - h.jumpStart < durations.jump - 1e-8
+
+export const canJump = (h, time) => !jumping(h, time) && (!h.task || h.task.phase === 'run')
+
 const actions = {
   move: { range: 0 },
   rally: { range: 0.6, phase: 'deploy' },
@@ -59,7 +64,7 @@ function transition(task, phase) {
 
 // A moving robot can round a corner during an approach. Replan each step,
 // and keep contact during the plant without snapping to the target.
-export function advanceTask(hacker, dt) {
+export function advanceTask(hacker, dt, time) {
   const task = hacker.task
   const { mode, target } = task
   const { range, phase } = isBoost(mode) ? actions.rally : actions[mode]
@@ -86,7 +91,11 @@ export function advanceTask(hacker, dt) {
       hacker.task = null
       return
     }
-    if (task.phase === 'run') transition(task, phase)
+    if (task.phase === 'run') {
+      // Keep the destination while airborne. Plant, deploy or throw after landing.
+      if (jumping(hacker, time)) return
+      transition(task, phase)
+    }
   } else if (!hacker.navigation.canSee(hacker, target)) {
     // A homing beacon cannot pass through cover. Find another throwing lane.
     transition(task, 'run')

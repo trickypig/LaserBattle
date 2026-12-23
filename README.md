@@ -36,6 +36,9 @@ menu or after a match to return to the selection screen.
 |---|---|---|
 | W / S | Drive Hacker | Move forward or backward along your facing in either view |
 | A / D | Turn Hacker | Turn left or right. The Hacker camera turns with you |
+| Q / E | Strafe | Sidestep left or right without turning |
+| Space | Jump during battle | Jump in place or while running. Cover still blocks movement |
+| Enter | Pause | Open the pause menu. Online matches continue while the menu is open |
 | Click empty ground | Move Hacker | Run to that spot without changing the army's current order |
 | 1 | Advance | Frontline robots close in, ranged support seeks clear firing lanes, and flankers approach from the wings |
 | 2 | Hold | Stand ground and reduce incoming damage by 26% |
@@ -45,7 +48,7 @@ menu or after a match to return to the selection screen.
 | H | Hack | Approach within 1.35 units and plant a device to borrow a robot for nine seconds or reclaim a stolen ally |
 | M | Cycle map before battle | Cycle through Neon Boulevard, Switchback District and Lantern Grid. Lantern Grid has four east?west routes, staggered cross streets and Hacker-only service passages. |
 | V | Switch camera | Toggle between the battlefield overview and a close view behind your Hacker |
-| Esc | Cancel or pause | Cancel target selection or a pending Hacker action, otherwise open the pause menu |
+| Esc | Cancel | Cancel target selection or a pending Hacker action |
 
 The Hacker marked **YOU** follows the dashed route around cover. Robots keep their
 previous order until the dish is placed or the beacon lands. A new assignment
@@ -307,7 +310,7 @@ $blender = "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe"
 ```
 
 Run `npm run dev` and open `/hacker.html` to compare the Hacker with an Enforcer.
-Use V for the camera, C for clips, A for aim, O for outfits, Y for team, P for
+Use Space to preview the jump, V for the camera, C for clips, A for aim, O for outfits, Y for team, P for
 props and R for rotation. M switches to the classic model (`/hacker.html?model=1`),
 where K cycles skin tones. `tools/export_hacker.py` exports only that classic model.
 

@@ -11,12 +11,13 @@ import { outfits, tones } from './skins.js'
 const CLIPS = ['idle', 'run', 'dodge_l', 'dodge_r', 'plant', 'deploy']
 const params = new URLSearchParams(location.search)
 const classic = params.get('model') === '1'
+if (!classic) CLIPS.push('jump')
 const swatches = {
   charcoal: '#30333a', urban: '#b9c7d0', desert: '#ba8a56',
   navy: '#325f99', forest: '#61754a', crimson: '#b32538',
 }
 const OUTFITS = Object.keys(outfits)
-const HELP = 'M model · 1–6 or C clip · A aim · Y team · P props · V camera · R turntable · O outfit' +
+const HELP = `M model · 1–${CLIPS.length} or C clip · A aim · Y team · P props · V camera · R turntable · O outfit` +
   (classic ? ' · K tone' : '')
 
 const canvas = document.querySelector('#view')
@@ -161,6 +162,14 @@ CLIPS.forEach((_, i) => {
   }
 })
 addEventListener('keydown', (event) => {
+  if (!classic && event.code === 'Space') {
+    event.preventDefault()
+    if (event.repeat || CLIPS[state.clip] === 'jump') return
+    state.clip = CLIPS.indexOf('jump')
+    playClip()
+    show()
+    return
+  }
   const action = keys[event.key.toLowerCase()]
   if (!action || event.repeat) return
   action()

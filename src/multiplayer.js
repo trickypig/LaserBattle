@@ -55,6 +55,7 @@ export function replica(game, emit) {
         mode, focus: mode === 'focus' ? target(value) : null, rally: mode === 'rally' ? target(value) : null,
       })
     }
+    for (const [i, start] of frame.jumps ?? []) game.hackers[i].jumpStart = start / 60
     for (const [i, task] of frame.tasks ?? []) {
       game.hackers[i].task = task && {
         mode: task[0], target: target(task[1]), phase: task[2], start: task[3] / 60, elapsed: 0,

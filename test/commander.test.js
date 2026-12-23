@@ -5,7 +5,7 @@ import { gameHacker } from './game-hacker.js'
 import { battle, command, cancelOrder, hack, tick } from '../src/battle.js'
 import { canWalk, canSee, distance } from '../src/field.js'
 import { commanderView } from '../src/commander-view.js'
-import { clickOrder, durations, RUN_SPEED } from '../src/commander.js'
+import { clickOrder, durations, jumping, RUN_SPEED } from '../src/commander.js'
 
 const dt = 1 / 60
 function fixture() {
@@ -55,6 +55,37 @@ test('Q/E strafing sidesteps without turning and keeps diagonal speed', () => {
   tick(g, dt, undefined, 1, 0, 1)
   assert.ok(Math.abs(distance(h, start) - RUN_SPEED * dt) < 1e-8)
   assert.ok(h.x > start.x && h.z > start.z)
+})
+
+test('jump keeps steering, prevents double jumps and resumes running on landing', async () => {
+  const { g, h } = fixture()
+  const view = commanderView(await gameHacker(), 0, g.sides.map(s => new T.Color(s.color)), {})
+  const start = { ...h }
+  view.update(g, 0)
+  assert.ok(command(g, 'jump'))
+  for (let i = 1; i <= 55; i++) {
+    tick(g, dt, undefined, 1, 0)
+    view.update(g, dt)
+    if (i === 28) {
+      assert.equal(command(g, 'jump'), false)
+      assert.ok(view.labelHeight() > 2)
+    }
+  }
+  assert.ok(Math.abs(distance(h, start) - durations.jump * RUN_SPEED) < 1e-6)
+  assert.equal(jumping(h, g.time), false)
+  assert.equal(view.labelHeight(), 1.5)
+  assert.ok(command(g, 'jump'))
+})
+
+test('a jump preserves an approach and the Hacker waits to deploy until landing', () => {
+  const { g, h } = fixture()
+  command(g, 'rally', { x: h.x + 1, z: h.z })
+  assert.ok(command(g, 'jump'))
+  for (let i = 0; i < 54; i++) tick(g, dt)
+  assert.equal(h.task.phase, 'run')
+  tick(g, dt)
+  assert.equal(h.task.phase, 'deploy')
+  assert.equal(command(g, 'jump'), false)
 })
 
 test('only unoccupied ground sends the Hacker on a free move', () => {

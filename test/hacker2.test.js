@@ -3,11 +3,61 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { gameHacker } from './game-hacker.js'
 import { createHacker, createProp } from '../src/player.js'
+import { durations } from '../src/commander.js'
 
 const asset = await gameHacker()
 const texture = asset.scene.getObjectByProperty('isSkinnedMesh', true).material.map
 const teams = [new T.Color('#20ebff'), new T.Color('#ff3458')]
 const bodyOf = h => h.mesh.getObjectByProperty('isSkinnedMesh', true)
+
+test('running pumps each bent arm opposite its leg with wrists close to the torso', () => {
+  const h = createHacker(asset, { teams })
+  h.play('run')
+  const at = name => h.mesh.getObjectByName(name).getWorldPosition(new T.Vector3())
+  const stride = h.action('run').getClip().duration
+  for (const side of ['l', 'r']) {
+    h.update(side === 'l' ? 0 : stride / 2)
+    const other = side === 'l' ? 'r' : 'l'
+    assert.ok(at('foot_' + side).z < at('foot_' + other).z)
+    assert.ok(at('hand_' + side).z > at('hand_' + other).z + 0.22)
+    assert.ok(at('upper_arm_' + side).z > at('upper_arm_' + other).z)
+    for (const arm of [side, other]) {
+      const elbow = at('forearm_' + arm)
+      const wrist = at('hand_' + arm)
+      assert.ok(Math.abs(wrist.x) < 0.19)
+      const angle = wrist.sub(elbow).angleTo(at('upper_arm_' + arm).sub(elbow))
+      assert.ok(angle > 1 && angle < 2.2)
+    }
+  }
+  h.dispose()
+})
+
+test('jump winds up, reaches into a long split stride and lands on both soles', () => {
+  const h = createHacker(asset, { teams })
+  h.play('jump')
+  assert.ok(Math.abs(h.action('jump').getClip().duration - durations.jump) < 1e-6)
+  const hips = h.mesh.getObjectByName('hips')
+  const heights = []
+  for (let frame = 0; frame <= 22; frame++) {
+    h.update(frame ? 1 / 24 : 0)
+    h.mesh.updateMatrixWorld(true)
+    const floor = new T.Box3().setFromObject(bodyOf(h), true).min.y
+    heights.push(hips.getWorldPosition(new T.Vector3()).y)
+    if (frame <= 5 || frame >= 18) assert.ok(Math.abs(floor) < 0.01)
+    else assert.ok(floor > 0.1)
+    if (frame === 11) {
+      assert.ok(floor > 0.75)
+      const at = name => h.mesh.getObjectByName(name).getWorldPosition(new T.Vector3())
+      // Forward is -Z. The right hand reaches over the extended left leg.
+      assert.ok(at('foot_r').z - at('foot_l').z > 0.72)
+      assert.ok(at('hand_l').z - at('hand_r').z > 0.48)
+      assert.ok(at('hand_r').y > at('upper_arm_r').y)
+    }
+  }
+  assert.ok(heights[3] < heights[0] - 0.07 && heights[20] < heights[0] - 0.07)
+  assert.ok(Math.abs(heights[22] - heights[0]) < 0.01)
+  h.dispose()
+})
 
 test('the portrait can cycle all outfits independently of a deployed Hacker', () => {
   const portrait = createHacker(asset, { teams })

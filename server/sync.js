@@ -7,6 +7,7 @@ export const UPDATE_TICKS = 5
 export function applyInput(game, side, input, running) {
   const { mode, target } = input
   if (typeof mode !== 'string') return false
+  if (mode === 'jump') return running && command(game, mode, null, side)
   if (mode === 'steer') {
     // Strafe is optional so clients from before Q/E strafing still steer.
     const { forward, turn, strafe = 0 } = input
@@ -70,7 +71,8 @@ export function createStream(game) {
       row('attacks', i, attacking ? ticks(game.time - u.attack.age) : null)
     })
     game.players.forEach((p, i) => {
-      const task = game.hackers[i].task
+      const { task, jumpStart } = game.hackers[i]
+      if (jumpStart != null) row('jumps', i, ticks(jumpStart))
       const b = p.boostBeacon
       row('orders', i, p.mode, p.focus ? id(p.focus) : p.rally && target(p.rally))
       row('tasks', i, task && [task.mode, target(task.target), task.phase,

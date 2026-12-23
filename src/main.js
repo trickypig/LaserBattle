@@ -6,7 +6,7 @@ import { boosts, isBoost } from './boosts.js'
 import { battle, cancelOrder, command, tick } from './battle.js'
 import { orderMessage, replica } from './multiplayer.js'
 import { createLobby } from './lobby.js'
-import { clickOrder, durations } from './commander.js'
+import { canJump, clickOrder, durations } from './commander.js'
 import { createView } from './renderer.js'
 import { factions } from './factions.js'
 import { DEFAULT_SKIN, outfits } from './skins.js'
@@ -425,6 +425,7 @@ function menu(kind) {
   $('#reselect').textContent = online && !end ? 'Leave room' : 'Change teams'
   $('#reselect').hidden = kind === 'help'
   if (!modal.open) modal.showModal()
+  if (kind === 'pause') $('#resume').focus()
 }
 $('#pause').onclick = () => menu('pause')
 $('#help').onclick = () => menu('help')
@@ -436,7 +437,7 @@ function deploy(match) {
   game = match
   $('#load-error').textContent = ''
   $('#battle-map').hidden = !!online
-  $('#pause').title = online ? 'Match menu (Esc)' : 'Pause (Esc)'
+  $('#pause').title = online ? 'Match menu (Enter)' : 'Pause (Enter)'
   $('#pause').setAttribute('aria-label', online ? 'Match menu' : 'Pause menu')
   panels.forEach((panel, i) => {
     const side = game.sides[i]
@@ -475,7 +476,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && running && !online && !modal.open) menu('pause')
 })
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]')) return
+  if (e.ctrlKey || e.altKey || e.metaKey) return
+  if (e.repeat) {
+    if ((e.key === 'Enter' || e.code === 'Space') && $('#setup').hidden) e.preventDefault()
+    return
+  }
+  if (modal.open && e.key === 'Enter' && document.activeElement === $('#resume') && game.winner === null) {
+    e.preventDefault()
+    modal.close()
+    return
+  }
+  if (document.querySelector('dialog[open]')) return
   if (e.code === 'KeyM' && (!running || !$('#setup').hidden)) {
     cycleMap()
     return
@@ -490,11 +501,16 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'v') toggleCamera()
   const shortcut = { 1: 'advance', 2: 'hold', 3: 'rally', 4: 'focus', h: 'hack', 5: 'speed', 6: 'power', 7: 'shield' }[e.key.toLowerCase()]
   if (shortcut) choose(shortcut)
-  if (e.key === 'Escape' || e.code === 'Space') {
+  if (e.code === 'Space') {
     e.preventDefault()
-    if (e.key === 'Escape' && cancel()) return
-    if (e.code === 'Space' && !running) requestStart()
-    else menu('pause')
+    if (!running) return requestStart()
+    if (canJump(game.hackers[game.local], game.time)) issue('jump')
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    menu('pause')
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    cancel()
   }
 })
 function event(type, u, v) {

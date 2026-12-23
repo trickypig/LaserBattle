@@ -3,7 +3,7 @@ import { factions, unitProfile } from './factions.js'
 import { BEACON_DURATION, boostFor, boosts, isBoost } from './boosts.js'
 import { firingPosition } from './positioning.js'
 import { updateAttack } from './attack.js'
-import { commander, dispatch, advanceTask, steer } from './commander.js'
+import { commander, dispatch, advanceTask, steer, canJump } from './commander.js'
 import { maps, distance } from './field.js'
 export { distance } from './field.js'
 
@@ -97,6 +97,12 @@ export function cancelOrder(game, side = game.local) {
 export function command(game, mode, target, side = game.local) {
   if (game.winner !== null) return false
   const player = game.players[side]
+  if (mode === 'jump') {
+    const hacker = game.hackers[side]
+    if (!canJump(hacker, game.time)) return false
+    hacker.jumpStart = game.time
+    return true
+  }
   if (isBoost(mode) && !player.inventory[mode]) return false
   if (mode === 'hack') return hack(game, target, side)
   if (mode === 'focus' && !game.units.includes(target)) return false
@@ -138,7 +144,7 @@ function updateCommanders(game, live, dt, emit) {
     if (!hacker.task) continue
     const player = game.players[hacker.team]
     const { target } = hacker.task
-    const result = advanceTask(hacker, dt)
+    const result = advanceTask(hacker, dt, game.time)
     if (!result) continue
     if (result === 'lost') {
       if (game.multiplayer) emit('lost', target, hacker.team)
